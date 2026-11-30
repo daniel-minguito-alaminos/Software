@@ -10,8 +10,14 @@ from sqlmodel import Session, select
 from auth_session import CurrentUser
 from bmf import check_bmf
 from database import get_session
+from hfu import HfuCheckDetails, check_hfu
 from models import PartnerCheck, User
-from partner_check_contract import AUSTRIAN_VAT_NUMBER_PATTERN, PartnerCheckInput, normalize_vat_number
+from partner_check_contract import (
+    AUSTRIAN_VAT_NUMBER_PATTERN,
+    PartnerCheckInput,
+    PartnerSourceResult,
+    normalize_vat_number,
+)
 from partner_check_service import get_source_timeouts, run_source
 from vies import check_vat_number
 
@@ -27,8 +33,9 @@ class SourceResult(BaseModel):
     name: str
     status: Literal["checked", "unavailable", "not_implemented"]
     valid: bool | None = None
-    finding: Literal["confirmed_match", "possible_match", "no_match"] | None = None
+    finding: Literal["confirmed_match", "possible_match", "no_match", "listed", "not_listed"] | None = None
     checked_at: datetime | None = None
+    hfu_details: HfuCheckDetails | None = None
 
 
 class PartnerCheckResult(BaseModel):
@@ -60,6 +67,19 @@ async def check_manual_vies(identifier: str) -> SourceResult:
     return SourceResult(name="VIES", status="checked", valid=valid)
 
 
+def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult:
+    hfu_details = None
+    if result.source == "HFU" and result.status == "checked":
+        hfu_details = HfuCheckDetails.model_validate(result.details)
+    return SourceResult(
+        name=name,
+        status="checked" if result.status == "checked" else "unavailable",
+        finding=result.finding,
+        checked_at=result.checked_at,
+        hfu_details=hfu_details,
+    )
+
+
 @router.post(
     "/partner-check",
     response_model=PartnerCheckResult,
@@ -79,20 +99,18 @@ async def check_partner(
             detail="Enter an Austrian VAT / UID number: ATU followed by eight digits.",
         )
 
-    vies_result, bmf_result = await asyncio.gather(
+    request = PartnerCheckInput(vat_number=identifier)
+    timeouts = get_source_timeouts()
+    vies_result, bmf_result, hfu_result = await asyncio.gather(
         check_manual_vies(identifier),
-        run_source("BMF", PartnerCheckInput(vat_number=identifier), check_bmf, get_source_timeouts()["BMF"]),
+        run_source("BMF", request, check_bmf, timeouts["BMF"]),
+        run_source("HFU", request, check_hfu, timeouts["HFU"]),
     )
 
     sources = [
         vies_result,
-        SourceResult(
-            name="BMF Fake Company List",
-            status="checked" if bmf_result.status == "checked" else "unavailable",
-            finding=bmf_result.finding,
-            checked_at=bmf_result.checked_at,
-        ),
-        SourceResult(name="HFU List", status="not_implemented"),
+        manual_source_result("BMF Fake Company List", bmf_result),
+        manual_source_result("HFU List", hfu_result),
         SourceResult(name="Firmenbuch", status="not_implemented"),
         SourceResult(name="GISA", status="not_implemented"),
     ]

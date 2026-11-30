@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import JsonValue
 
 from bmf import check_bmf
+from hfu import check_hfu
 from partner_check_contract import (
     MultiSourceCheckResult,
     PartnerCheckInput,
@@ -56,7 +57,7 @@ async def check_vies(request: PartnerCheckInput) -> PartnerSourceResult:
 
 
 # The other registries register their adapters here as they are integrated.
-SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {"VIES": check_vies, "BMF": check_bmf}
+SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {"VIES": check_vies, "BMF": check_bmf, "HFU": check_hfu}
 
 
 def unavailable_source(
@@ -103,7 +104,8 @@ async def run_source(
                 )
         return result
     except TimeoutError:
-        return unavailable_source(source, "timeout", "The source did not respond in time.", attempted_at)
+        details = {"lookup_identifier": request.vat_number} if source == "HFU" else None
+        return unavailable_source(source, "timeout", "The source did not respond in time.", attempted_at, details)
     except HTTPException:
         return unavailable_source(source, "provider_error", "The source could not complete the lookup.", attempted_at)
     except Exception as exc:

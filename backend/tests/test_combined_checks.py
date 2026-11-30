@@ -180,7 +180,7 @@ def test_invalid_input_returns_422_before_any_lookup(client, token_headers, monk
     assert response.json()["detail"][0]["loc"] == ["body", "vat_number"]
 
 
-def test_authenticated_route_checks_vies_and_bmf_and_accounts_for_unconnected_sources(
+def test_authenticated_route_checks_vies_bmf_and_hfu_and_accounts_for_unconnected_sources(
     client, token_headers, monkeypatch,
 ):
     async def vies(vat_number):
@@ -194,8 +194,17 @@ def test_authenticated_route_checks_vies_and_bmf_and_accounts_for_unconnected_so
             "Stand: 30.11.2026 20:25:02\n"
         ).encode()
 
+    async def hfu_response(_payload, **_kwargs):
+        return b"""<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+          <soap:Body><h:dienstgeberAbfragenResponse xmlns:h="http://AGHExternWS_3_0.extern_3_0.ws.agh.noegkk.sozvers.at/">
+            <auftragnehmerRS><uid>ATU12345678</uid><hfuListeDgJN>J</hfuListeDgJN>
+            <hfuListeEpuJN>N</hfuListeEpuJN></auftragnehmerRS>
+          </h:dienstgeberAbfragenResponse></soap:Body></soap:Envelope>"""
+
     monkeypatch.setattr("partner_check_service.check_vat_number", vies)
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_csv)
+    monkeypatch.setenv("HFU_CALLER_UID", "ATU12345677")
+    monkeypatch.setattr("hfu.fetch_hfu_response", hfu_response)
     response = client.post("/checks", json=FULL_REQUEST, headers=token_headers)
 
     assert response.status_code == 200
@@ -207,7 +216,8 @@ def test_authenticated_route_checks_vies_and_bmf_and_accounts_for_unconnected_so
     bmf = result["sources"][1]
     assert bmf["finding"] == "confirmed_match"
     assert bmf["details"]["dataset_retrieved_at"]
-    assert [entry["error"]["code"] for entry in result["sources"][2:]] == ["adapter_not_configured"] * 3
+    assert result["sources"][2]["finding"] == "listed"
+    assert [entry["error"]["code"] for entry in result["sources"][3:]] == ["adapter_not_configured"] * 2
 
 
 def test_openapi_documents_request_examples_and_bearer_authentication(client):

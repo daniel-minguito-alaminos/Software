@@ -1,17 +1,20 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { request } from '../api/auth'
-import { bmfFindingLabel } from '../bmf-finding'
+import { sourceFindingLabel } from '../source-findings'
 
 const route = useRoute()
 const check = ref(null)
 const loading = ref(true)
 const error = ref('')
+const hfuDetails = computed(
+  () => check.value?.sources.find((source) => source.hfu_details)?.hfu_details,
+)
 
 function sourceStatus(source) {
   if (source.status === 'checked') {
-    if (source.name === 'BMF Fake Company List') return bmfFindingLabel(source.finding)
+    if (source.finding) return sourceFindingLabel(source.finding)
     return source.valid ? 'Valid VAT number' : 'Invalid VAT number'
   }
   return source.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'
@@ -38,11 +41,24 @@ onMounted(async () => {
 
     <section v-else-if="check">
       <h2>{{ check.identifier }}</h2>
+      <p v-if="hfuDetails?.company_name">Company name (HFU) · {{ hfuDetails.company_name }}</p>
+      <p v-if="hfuDetails?.company_address">Address (HFU) · {{ hfuDetails.company_address }}</p>
       <p>Checked on {{ new Date(check.checked_at).toLocaleString() }}</p>
       <dl>
         <div v-for="source in check.sources" :key="source.name">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceStatus(source) }}</dd>
+          <dd v-if="source.name === 'HFU List' && source.checked_at">
+            Checked on {{ new Date(source.checked_at).toLocaleString() }}
+          </dd>
+          <template v-if="source.hfu_details">
+            <dd>
+              HFU reference date ·
+              <time :datetime="source.hfu_details.reference_date">{{ source.hfu_details.reference_date }}</time>
+            </dd>
+            <dd>Employer category · {{ source.hfu_details.employer_listed ? 'Listed' : 'Not listed' }}</dd>
+            <dd>One-person business category · {{ source.hfu_details.sole_proprietor_listed ? 'Listed' : 'Not listed' }}</dd>
+          </template>
         </div>
       </dl>
     </section>

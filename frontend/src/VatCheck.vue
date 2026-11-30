@@ -1,12 +1,15 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { request } from './api/auth'
-import { bmfFindingLabel } from './bmf-finding'
+import { sourceFindingLabel } from './source-findings'
 
 const vatNumber = ref('')
 const checking = ref(false)
 const error = ref('')
 const result = ref(null)
+const hfuDetails = computed(
+  () => result.value?.sources.find((source) => source.hfu_details)?.hfu_details,
+)
 
 function clearMessages() {
   error.value = ''
@@ -15,7 +18,7 @@ function clearMessages() {
 
 function sourceDescription(source) {
   if (source.status === 'checked') {
-    if (source.name === 'BMF Fake Company List') return bmfFindingLabel(source.finding)
+    if (source.finding) return sourceFindingLabel(source.finding)
     return source.valid ? 'Checked · Valid VAT number' : 'Checked · VAT number not valid'
   }
   if (source.status === 'unavailable') {
@@ -75,15 +78,20 @@ async function checkPartner() {
       </button>
     </form>
 
-    <p v-if="checking" role="status">Checking VIES and BMF. This may take a few seconds.</p>
+    <p v-if="checking" role="status">Checking VIES, BMF and HFU. This may take a few seconds.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <div v-if="result" class="results" role="status">
       <h3>Results for {{ result.identifier }}</h3>
+      <p v-if="hfuDetails?.company_name">Company name (HFU) · {{ hfuDetails.company_name }}</p>
+      <p v-if="hfuDetails?.company_address">Address (HFU) · {{ hfuDetails.company_address }}</p>
       <dl>
         <div v-for="source in result.sources" :key="source.name" class="source">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceDescription(source) }}</dd>
+          <dd v-if="source.name === 'HFU List' && source.checked_at">
+            Checked on {{ new Date(source.checked_at).toLocaleString() }}
+          </dd>
         </div>
       </dl>
     </div>
