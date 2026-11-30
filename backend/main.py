@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from api_token_auth import ApiTokenOrganization
 from database import engine
+from partner_check_openapi import add_partner_check_contract
 from routers import api_tokens, auth, partner_checks
 from vies import check_vat_number
 
@@ -14,6 +15,15 @@ app = FastAPI(title="BizPartnerCheck API")
 app.include_router(auth.router)
 app.include_router(api_tokens.router)
 app.include_router(partner_checks.router)
+
+fastapi_openapi = app.openapi
+
+
+def openapi():
+    return add_partner_check_contract(fastapi_openapi())
+
+
+app.openapi = openapi
 
 
 @app.get("/health")

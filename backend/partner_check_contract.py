@@ -1,0 +1,122 @@
+from typing import Annotated, Literal, Self
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+
+SourceName = Literal["VIES", "BMF", "HFU", "Firmenbuch", "GISA"]
+SourceStatus = Literal["checked", "missing_input", "unavailable"]
+
+# Keep findings specific to the source even though the envelope is shared.
+SOURCE_FINDINGS: dict[SourceName, set[str]] = {
+    "VIES": {"valid", "invalid"},
+    "BMF": {"confirmed_match", "possible_match", "no_match"},
+    "HFU": {"listed", "not_listed"},
+    "Firmenbuch": {"found", "no_record", "ambiguous_match"},
+    "GISA": {"active", "inactive", "no_record", "ambiguous_match", "unknown"},
+}
+REVIEW_FINDINGS = {
+    "invalid", "confirmed_match", "possible_match", "not_listed", "no_record",
+    "ambiguous_match", "inactive", "unknown",
+}
+
+
+class PartnerCheckInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    vat_number: str | None = Field(
+        default=None,
+        pattern=r"^[A-Z]{2}[A-Z0-9]{2,12}$",
+        description="Country-prefixed VAT/UID for VIES. HFU can use the partner's Austrian UID.",
+    )
+    firmenbuch_number: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,6}[a-z]$",
+        description="Firmenbuch number with up to six digits and a letter. Leading zeros are preserved.",
+    )
+    company_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = Field(
+        default=None,
+        description="Company name for BMF candidate matching and the GISA V1 licence-holder lookup.",
+    )
+    gisa_number: str | None = Field(
+        default=None,
+        pattern=r"^[0-9]{1,10}$",
+        description="GISA licence number as a string. GISA V1 also requires the licence-holder name.",
+    )
+
+    @field_validator("vat_number", mode="before")
+    @classmethod
+    def normalize_vat_number(cls, value: object) -> object:
+        if isinstance(value, str):
+            return "".join(value.split()).upper()
+        return value
+
+    @field_validator("firmenbuch_number", "gisa_number", mode="before")
+    @classmethod
+    def normalize_register_number(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @model_validator(mode="after")
+    def require_usable_input(self) -> Self:
+        if self.vat_number is None and self.firmenbuch_number is None and self.company_name is None:
+            raise ValueError("Supply a VAT number, Firmenbuch number, or company name.")
+        return self
+
+
+class PartnerSourceError(BaseModel):
+    code: str = Field(min_length=1, description="Machine-readable reason, such as timeout or missing_input.")
+    message: str = Field(min_length=1, description="Explanation for the API client.")
+
+
+class PartnerSourceResult(BaseModel):
+    source: SourceName
+    status: SourceStatus
+    finding: str | None = Field(description="Source-specific business finding, populated when checked.")
+    checked_at: AwareDatetime | None = Field(description="Lookup timestamp, or null when no lookup ran.")
+    error: PartnerSourceError | None = None
+    details: dict[str, JsonValue] | None = Field(default=None, description="Optional source-specific details.")
+
+    @model_validator(mode="after")
+    def validate_execution_result(self) -> Self:
+        if self.status == "checked":
+            if self.finding not in SOURCE_FINDINGS[self.source] or self.checked_at is None or self.error is not None:
+                raise ValueError("A checked source requires a finding and timestamp, with no error.")
+        elif self.finding is not None or self.error is None:
+            raise ValueError("A source that could not be checked requires an error and a null finding.")
+        if self.status == "missing_input" and self.checked_at is not None:
+            raise ValueError("A source with missing input must have a null lookup timestamp.")
+        return self
+
+
+class MultiSourceCheckResult(BaseModel):
+    id: int = Field(gt=0, description="Identifier of the combined partner check.")
+    completion: Literal["complete", "partial"]
+    overall_result: Literal["review_required", "inconclusive", "no_findings"]
+    sources: list[PartnerSourceResult] = Field(min_length=5, max_length=5)
+
+    @model_validator(mode="after")
+    def validate_summary(self) -> Self:
+        if {result.source for result in self.sources} != SOURCE_FINDINGS.keys():
+            raise ValueError("Include exactly one result for each supported source.")
+
+        complete = all(result.status == "checked" for result in self.sources)
+        if self.completion != ("complete" if complete else "partial"):
+            raise ValueError("Completion must reflect which sources were checked.")
+
+        if any(result.finding in REVIEW_FINDINGS for result in self.sources):
+            expected_result = "review_required"
+        else:
+            expected_result = "no_findings" if complete else "inconclusive"
+        if self.overall_result != expected_result:
+            raise ValueError("The overall result must reflect the findings and completion.")
+        return self
