@@ -180,23 +180,34 @@ def test_invalid_input_returns_422_before_any_lookup(client, token_headers, monk
     assert response.json()["detail"][0]["loc"] == ["body", "vat_number"]
 
 
-def test_authenticated_route_uses_existing_vies_and_accounts_for_unconnected_sources(
+def test_authenticated_route_checks_vies_and_bmf_and_accounts_for_unconnected_sources(
     client, token_headers, monkeypatch,
 ):
     async def vies(vat_number):
         assert vat_number == FULL_REQUEST["vat_number"]
         return True
 
+    async def bmf_csv():
+        return (
+            "Name~Firmenbuch-Nr~UID-Nr.\n"
+            "Example GmbH~123456a~ATU12345678\n"
+            "Stand: 30.11.2026 20:25:02\n"
+        ).encode()
+
     monkeypatch.setattr("partner_check_service.check_vat_number", vies)
+    monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_csv)
     response = client.post("/checks", json=FULL_REQUEST, headers=token_headers)
 
     assert response.status_code == 200
     result = response.json()
     UUID(result["id"])
     assert result["completion"] == "partial"
-    assert result["overall_result"] == "inconclusive"
+    assert result["overall_result"] == "review_required"
     assert result["sources"][0]["finding"] == "valid"
-    assert [entry["error"]["code"] for entry in result["sources"][1:]] == ["adapter_not_configured"] * 4
+    bmf = result["sources"][1]
+    assert bmf["finding"] == "confirmed_match"
+    assert bmf["details"]["dataset_retrieved_at"]
+    assert [entry["error"]["code"] for entry in result["sources"][2:]] == ["adapter_not_configured"] * 3
 
 
 def test_openapi_documents_request_examples_and_bearer_authentication(client):

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { request } from '../api/auth'
+import { bmfFindingLabel } from '../bmf-finding'
 
 const route = useRoute()
 const check = ref(null)
@@ -10,6 +11,7 @@ const error = ref('')
 
 function sourceStatus(source) {
   if (source.status === 'checked') {
+    if (source.name === 'BMF Fake Company List') return bmfFindingLabel(source.finding)
     return source.valid ? 'Valid VAT number' : 'Invalid VAT number'
   }
   return source.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'

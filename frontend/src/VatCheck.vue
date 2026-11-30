@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { request } from './api/auth'
+import { bmfFindingLabel } from './bmf-finding'
 
 const vatNumber = ref('')
 const checking = ref(false)
@@ -14,6 +15,7 @@ function clearMessages() {
 
 function sourceDescription(source) {
   if (source.status === 'checked') {
+    if (source.name === 'BMF Fake Company List') return bmfFindingLabel(source.finding)
     return source.valid ? 'Checked · Valid VAT number' : 'Checked · VAT number not valid'
   }
   if (source.status === 'unavailable') {
@@ -73,7 +75,7 @@ async function checkPartner() {
       </button>
     </form>
 
-    <p v-if="checking" role="status">Checking VIES. This may take a few seconds.</p>
+    <p v-if="checking" role="status">Checking VIES and BMF. This may take a few seconds.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <div v-if="result" class="results" role="status">

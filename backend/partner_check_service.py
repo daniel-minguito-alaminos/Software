@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from pydantic import JsonValue
 
+from bmf import check_bmf
 from partner_check_contract import (
     MultiSourceCheckResult,
     PartnerCheckInput,
@@ -55,7 +56,7 @@ async def check_vies(request: PartnerCheckInput) -> PartnerSourceResult:
 
 
 # The other registries register their adapters here as they are integrated.
-SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {"VIES": check_vies}
+SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {"VIES": check_vies, "BMF": check_bmf}
 
 
 def unavailable_source(

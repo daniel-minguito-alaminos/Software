@@ -111,7 +111,7 @@ def add_partner_check_contract(schema: dict) -> dict:
         "The examples below use sample data. `POST /checks/vat` is the VAT-only endpoint.",
         "| Source | Input used for lookup |\n| --- | --- |\n"
         "| VIES | `vat_number` with a country prefix |\n"
-        "| BMF | `company_name` for a possible match. A confirmed match requires a verified source identifier. |\n"
+        "| BMF | Austrian VAT number or Firmenbuch number for an exact match, or `company_name` for a possible match |\n"
         "| HFU | `vat_number` as the partner's Austrian UID. The service also requires the caller's identifier. |\n"
         "| Firmenbuch | `firmenbuch_number` |\n"
         "| GISA V1 | `gisa_number` and `company_name` as the licence-holder name |",
