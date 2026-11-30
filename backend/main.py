@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from api_token_auth import ApiTokenOrganization
 from database import engine
+from partner_check_contract import VAT_NUMBER_PATTERN, normalize_vat_number
 from partner_check_openapi import add_partner_check_contract
 from routers import api_tokens, auth, partner_checks
 from vies import check_vat_number
@@ -51,9 +52,9 @@ class VatCheckRequest(BaseModel):
 
 @app.post("/checks/vat")
 async def check_vat(body: VatCheckRequest):
-    vat_number = "".join(body.vat_number.split()).upper()
+    vat_number = normalize_vat_number(body.vat_number)
 
-    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{2,12}", vat_number):
+    if not re.fullmatch(VAT_NUMBER_PATTERN, vat_number):
         raise HTTPException(
             status_code=422,
             detail="Enter a VAT number with a country prefix, for example ATU12345678.",

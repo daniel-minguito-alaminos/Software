@@ -1,3 +1,4 @@
+import re
 from typing import Annotated, Literal, Self
 
 from pydantic import (
@@ -14,6 +15,8 @@ from pydantic import (
 
 SourceName = Literal["VIES", "BMF", "HFU", "Firmenbuch", "GISA"]
 SourceStatus = Literal["checked", "missing_input", "unavailable"]
+VAT_NUMBER_PATTERN = r"^[A-Z]{2}[A-Z0-9]{2,12}$"
+AUSTRIAN_VAT_NUMBER_PATTERN = r"^ATU[0-9]{8}$"
 
 # Keep findings specific to the source even though the envelope is shared.
 SOURCE_FINDINGS: dict[SourceName, set[str]] = {
@@ -29,12 +32,16 @@ REVIEW_FINDINGS = {
 }
 
 
-class PartnerCheckInput(BaseModel):
+def normalize_vat_number(value: str) -> str:
+    return "".join(value.split()).upper()
+
+
+class PartnerIdentifiers(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     vat_number: str | None = Field(
         default=None,
-        pattern=r"^[A-Z]{2}[A-Z0-9]{2,12}$",
+        pattern=VAT_NUMBER_PATTERN,
         description="Country-prefixed VAT/UID for VIES. HFU can use the partner's Austrian UID.",
     )
     firmenbuch_number: str | None = Field(
@@ -54,18 +61,32 @@ class PartnerCheckInput(BaseModel):
 
     @field_validator("vat_number", mode="before")
     @classmethod
-    def normalize_vat_number(cls, value: object) -> object:
+    def normalize_vat(cls, value: object) -> object:
         if isinstance(value, str):
-            return "".join(value.split()).upper()
+            if any(not char.isascii() and not char.isspace() for char in value):
+                raise ValueError("Use ASCII letters and digits in a VAT number.")
+            return normalize_vat_number(value)
+        return value
+
+    @field_validator("vat_number")
+    @classmethod
+    def validate_austrian_vat(cls, value: str | None) -> str | None:
+        if value and value.startswith("AT") and not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, value):
+            raise ValueError("An Austrian VAT number must be ATU followed by eight digits.")
         return value
 
     @field_validator("firmenbuch_number", "gisa_number", mode="before")
     @classmethod
     def normalize_register_number(cls, value: object) -> object:
         if isinstance(value, str):
-            return value.strip().lower()
+            value = value.strip()
+            if not value.isascii():
+                raise ValueError("Use ASCII letters and digits in a registry number.")
+            return value.lower()
         return value
 
+
+class PartnerCheckInput(PartnerIdentifiers):
     @model_validator(mode="after")
     def require_usable_input(self) -> Self:
         if self.vat_number is None and self.firmenbuch_number is None and self.company_name is None:

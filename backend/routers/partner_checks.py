@@ -9,6 +9,7 @@ from sqlmodel import Session, select
 from auth_session import CurrentUser
 from database import get_session
 from models import PartnerCheck, User
+from partner_check_contract import AUSTRIAN_VAT_NUMBER_PATTERN, normalize_vat_number
 from vies import check_vat_number
 
 router = APIRouter(tags=["partner-checks"])
@@ -55,9 +56,9 @@ async def check_partner(
     session: SessionDep,
 ):
     organization_id = require_organization(current_user)
-    identifier = "".join(body.identifier.split()).upper()
+    identifier = normalize_vat_number(body.identifier)
 
-    if not re.fullmatch(r"ATU[0-9]{8}", identifier):
+    if not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
         raise HTTPException(
             status_code=422,
             detail="Enter an Austrian VAT / UID number: ATU followed by eight digits.",
