@@ -13,4 +13,14 @@ Server code of BizPartnerCheck: REST API, API token handling, connections to the
 
 Validate the full request with `PartnerCheckInput` before calling any adapter. Invalid fields are identified by the Pydantic validation errors. For a valid request, `missing_source_inputs()` supplies `missing_input` results with `details.missing_fields` for the sources to skip. Sources absent from that mapping can still run. For example, a non-Austrian VAT number can be sent to VIES while HFU reports missing input for its Austrian lookup.
 
-Pass a candidate record's identifiers to `resolve_source_identity()` before reusing or merging them. Reuse is allowed when a supplied stable identifier agrees and no supplied stable identifier conflicts. An `identity_mismatch` reports the conflicting fields. Name-only candidates are `ambiguous_identity` and records without shared evidence are `unverified_identity`. Only a `verified` result provides identifiers for reuse. BIZ-51 connects these rules to the combined check endpoint.
+Pass a candidate record's identifiers to `resolve_source_identity()` before reusing or merging them. Reuse is allowed when a supplied stable identifier agrees and no supplied stable identifier conflicts. An `identity_mismatch` reports the conflicting fields. Name-only candidates are `ambiguous_identity` and records without shared evidence are `unverified_identity`. Only a `verified` result provides identifiers for reuse.
+
+## Combined partner check (BIZ-51)
+
+Send `POST /checks` with an organisation API token in the `Authorization: Bearer` header. The API validates the request and runs eligible source lookups in parallel. The response includes a UUID, completion status, an overall result and one entry per source. Missing source inputs and failed lookups keep the check partial. The existing VAT-only routes remain available.
+
+Set `CHECK_VIES_TIMEOUT_SECONDS`, `CHECK_BMF_TIMEOUT_SECONDS`, `CHECK_HFU_TIMEOUT_SECONDS`, `CHECK_FIRMENBUCH_TIMEOUT_SECONDS` or `CHECK_GISA_TIMEOUT_SECONDS` in `backend/.env` to set the elapsed time limit for the corresponding lookup. Each defaults to 10 seconds and accepts a positive number.
+
+Only VIES is connected to its live service at this stage. Other eligible sources report `adapter_not_configured` until their adapters are registered. `POST /checks` returns the combined result immediately. Saved results and retrieval by UUID are covered by BIZ-52.
+
+Adapters that claim to have identified a company record can pass its identifiers in `details.matched_identifiers`. The service checks that claim before accepting the result. Name-based candidates can be reported with their source-specific findings, such as `possible_match` for BMF, without claiming a matched record.

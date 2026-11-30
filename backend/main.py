@@ -9,13 +9,14 @@ from api_token_auth import ApiTokenOrganization
 from database import engine
 from partner_check_contract import VAT_NUMBER_PATTERN, normalize_vat_number
 from partner_check_openapi import add_partner_check_contract
-from routers import api_tokens, auth, partner_checks
+from routers import api_tokens, auth, combined_checks, partner_checks
 from vies import check_vat_number
 
 app = FastAPI(title="BizPartnerCheck API")
 app.include_router(auth.router)
 app.include_router(api_tokens.router)
 app.include_router(partner_checks.router)
+app.include_router(combined_checks.router)
 
 fastapi_openapi = app.openapi
 

@@ -1,5 +1,6 @@
 import re
 from typing import Annotated, Literal, Self
+from uuid import UUID
 
 from pydantic import (
     AwareDatetime,
@@ -15,6 +16,8 @@ from pydantic import (
 
 SourceName = Literal["VIES", "BMF", "HFU", "Firmenbuch", "GISA"]
 SourceStatus = Literal["checked", "missing_input", "unavailable"]
+CheckCompletion = Literal["complete", "partial"]
+CheckOutcome = Literal["review_required", "inconclusive", "no_findings"]
 VAT_NUMBER_PATTERN = r"^[A-Z]{2}[A-Z0-9]{2,12}$"
 AUSTRIAN_VAT_NUMBER_PATTERN = r"^ATU[0-9]{8}$"
 
@@ -30,6 +33,7 @@ REVIEW_FINDINGS = {
     "invalid", "confirmed_match", "possible_match", "not_listed", "no_record",
     "ambiguous_match", "inactive", "unknown",
 }
+IDENTITY_REVIEW_ERRORS = {"identity_mismatch", "ambiguous_identity"}
 
 
 def normalize_vat_number(value: str) -> str:
@@ -119,10 +123,22 @@ class PartnerSourceResult(BaseModel):
         return self
 
 
+def summarize_source_results(sources: list[PartnerSourceResult]) -> tuple[CheckCompletion, CheckOutcome]:
+    completion: CheckCompletion = (
+        "complete" if all(result.status == "checked" for result in sources) else "partial"
+    )
+    if any(
+        result.finding in REVIEW_FINDINGS or (result.error and result.error.code in IDENTITY_REVIEW_ERRORS)
+        for result in sources
+    ):
+        return completion, "review_required"
+    return completion, "no_findings" if completion == "complete" else "inconclusive"
+
+
 class MultiSourceCheckResult(BaseModel):
-    id: int = Field(gt=0, description="Identifier of the combined partner check.")
-    completion: Literal["complete", "partial"]
-    overall_result: Literal["review_required", "inconclusive", "no_findings"]
+    id: UUID = Field(description="Unique identifier of the combined partner check.")
+    completion: CheckCompletion
+    overall_result: CheckOutcome
     sources: list[PartnerSourceResult] = Field(min_length=5, max_length=5)
 
     @model_validator(mode="after")
@@ -130,14 +146,9 @@ class MultiSourceCheckResult(BaseModel):
         if {result.source for result in self.sources} != SOURCE_FINDINGS.keys():
             raise ValueError("Include exactly one result for each supported source.")
 
-        complete = all(result.status == "checked" for result in self.sources)
-        if self.completion != ("complete" if complete else "partial"):
+        completion, outcome = summarize_source_results(self.sources)
+        if self.completion != completion:
             raise ValueError("Completion must reflect which sources were checked.")
-
-        if any(result.finding in REVIEW_FINDINGS for result in self.sources):
-            expected_result = "review_required"
-        else:
-            expected_result = "no_findings" if complete else "inconclusive"
-        if self.overall_result != expected_result:
+        if self.overall_result != outcome:
             raise ValueError("The overall result must reflect the findings and completion.")
         return self

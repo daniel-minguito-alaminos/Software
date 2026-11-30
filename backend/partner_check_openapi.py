@@ -22,10 +22,13 @@ CHECKED_SOURCES = [
 
 RESPONSE_EXAMPLES = {
     "complete": MultiSourceCheckResult(
-        id=101, completion="complete", overall_result="no_findings", sources=CHECKED_SOURCES,
+        id="de8da98d-d8ff-46d3-a3be-9ac915b36101",
+        completion="complete",
+        overall_result="no_findings",
+        sources=CHECKED_SOURCES,
     ),
     "adverseFinding": MultiSourceCheckResult(
-        id=102,
+        id="de8da98d-d8ff-46d3-a3be-9ac915b36102",
         completion="complete",
         overall_result="review_required",
         sources=[
@@ -34,7 +37,7 @@ RESPONSE_EXAMPLES = {
         ],
     ),
     "missingInput": MultiSourceCheckResult(
-        id=103,
+        id="de8da98d-d8ff-46d3-a3be-9ac915b36103",
         completion="partial",
         overall_result="inconclusive",
         sources=[
@@ -49,7 +52,7 @@ RESPONSE_EXAMPLES = {
         ],
     ),
     "sourceUnavailable": MultiSourceCheckResult(
-        id=104,
+        id="de8da98d-d8ff-46d3-a3be-9ac915b36104",
         completion="partial",
         overall_result="inconclusive",
         sources=[
@@ -71,10 +74,21 @@ EXAMPLE_LABELS = {
     "missingInput": "GISA licence number is missing",
     "sourceUnavailable": "VIES is unavailable and the other results are retained",
 }
+REQUEST_EXAMPLES = {
+    "partnerCheckRequest": {"summary": "Request with all identifiers", "value": REQUEST_EXAMPLE},
+    "partnerCheckVatOnlyRequest": {
+        "summary": "Request with only a VAT number",
+        "value": {"vat_number": REQUEST_EXAMPLE["vat_number"]},
+    },
+}
+OPENAPI_RESPONSE_EXAMPLES = {
+    key: {"summary": EXAMPLE_LABELS[key], "value": result.model_dump(mode="json")}
+    for key, result in RESPONSE_EXAMPLES.items()
+}
 
 
 def add_partner_check_contract(schema: dict) -> dict:
-    """Publish the shared models and examples before the combined route is wired up."""
+    """Publish the shared models and examples in the API overview."""
     components = schema.setdefault("components", {})
     published_examples = components.setdefault("examples", {})
     if "partnerCheckRequest" in published_examples:
@@ -88,24 +102,13 @@ def add_partner_check_contract(schema: dict) -> dict:
     for name, definition in definitions["$defs"].items():
         schemas.setdefault(name, definition)
 
-    examples = {
-        "partnerCheckRequest": {"summary": "Request with all identifiers", "value": REQUEST_EXAMPLE},
-        "partnerCheckVatOnlyRequest": {
-            "summary": "Request with only a VAT number",
-            "value": {"vat_number": REQUEST_EXAMPLE["vat_number"]},
-        },
-    }
-    examples.update({
-        key: {"summary": EXAMPLE_LABELS[key], "value": result.model_dump(mode="json")}
-        for key, result in RESPONSE_EXAMPLES.items()
-    })
+    examples = {**REQUEST_EXAMPLES, **OPENAPI_RESPONSE_EXAMPLES}
     published_examples.update(examples)
 
-    # Swagger UI renders the API description even before the combined endpoint exists.
     description = [
         "## Combined partner check contract (BIZ-45)",
-        "Reference for the upcoming combined checks API. The examples below use sample data. "
-        "The current VAT-only endpoint is `POST /checks/vat`.",
+        "`POST /checks` runs the combined check with an organisation API token and returns its UUID and results. "
+        "The examples below use sample data. `POST /checks/vat` is the VAT-only endpoint.",
         "| Source | Input used for lookup |\n| --- | --- |\n"
         "| VIES | `vat_number` with a country prefix |\n"
         "| BMF | `company_name` for a possible match. A confirmed match requires a verified source identifier. |\n"
