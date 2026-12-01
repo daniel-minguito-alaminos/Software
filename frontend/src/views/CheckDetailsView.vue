@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import FirmenbuchCompany from '../FirmenbuchCompany.vue'
 import GisaLicences from '../GisaLicences.vue'
 import { request } from '../api/auth'
 import { sourceFindingLabel } from '../source-findings'
@@ -15,12 +16,15 @@ const hfuDetails = computed(
 
 function sourceStatus(source) {
   if (source.status === 'checked') {
-    if (source.finding) return sourceFindingLabel(source.finding)
+    if (source.finding) return sourceFindingLabel(source.finding, source.name)
     return source.valid ? 'Valid VAT number' : 'Invalid VAT number'
   }
   if (source.status === 'unavailable') return source.error?.message ?? 'Unavailable'
   if (source.status === 'missing_input') {
-    return source.name === 'GISA' ? 'Firmenbuch number not provided.' : 'VAT number not provided.'
+    if (source.name === 'GISA' || source.name === 'Firmenbuch') {
+      return 'Firmenbuch number not provided.'
+    }
+    return 'VAT number not provided.'
   }
   return 'Not yet implemented'
 }
@@ -53,10 +57,13 @@ onMounted(async () => {
         <div v-for="source in check.sources" :key="source.name">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceStatus(source) }}</dd>
+          <dd v-if="source.firmenbuch_details?.company">
+            <FirmenbuchCompany :company="source.firmenbuch_details.company" />
+          </dd>
           <dd v-if="source.gisa_licences?.length">
             <GisaLicences :licences="source.gisa_licences" />
           </dd>
-          <dd v-if="source.name === 'HFU List' && source.checked_at">
+          <dd v-if="(source.name === 'HFU List' || source.name === 'Firmenbuch') && source.checked_at">
             Checked on {{ new Date(source.checked_at).toLocaleString() }}
           </dd>
           <template v-if="source.hfu_details">

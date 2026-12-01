@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope xmlns:soap="http://www.w3.org/2003/05/soap-envelope"
+  xmlns:fb="ns://firmenbuch.justiz.gv.at/Abfrage/v2/AuszugResponse">
+  <soap:Body>
+    <fb:AUSZUG_V2_RESPONSE fb:FNR="034160 k" fb:STICHTAG="2026-12-01"
+      fb:ABFRAGEZEITPUNKT="2026-12-01T11:32:18+01:00" fb:PRUEFSUMME="SYNTHETIC"
+      fb:UMFANG="Kurzinformation">
+      <fb:FIRMA>
+        <fb:FI_DKZ02 fb:AUFRECHT="false"><fb:BEZEICHNUNG>Previous name</fb:BEZEICHNUNG></fb:FI_DKZ02>
+        <fb:FI_DKZ02 fb:AUFRECHT="true">
+          <fb:BEZEICHNUNG>Example Construction</fb:BEZEICHNUNG><fb:BEZEICHNUNG>GmbH</fb:BEZEICHNUNG>
+        </fb:FI_DKZ02>
+        <fb:FI_DKZ03>
+          <fb:STELLE>Beispielstraße 5</fb:STELLE><fb:STAAT>AUT</fb:STAAT>
+          <fb:PLZ>3500</fb:PLZ><fb:ORT>Krems</fb:ORT>
+        </fb:FI_DKZ03>
+        <fb:FI_DKZ05><fb:TEXT>Construction</fb:TEXT></fb:FI_DKZ05>
+        <fb:FI_DKZ06><fb:SITZ>Krems an der Donau</fb:SITZ></fb:FI_DKZ06>
+        <fb:FI_DKZ07>
+          <fb:RECHTSFORM><fb:CODE>GES</fb:CODE><fb:TEXT>Gesellschaft mit beschränkter Haftung</fb:TEXT></fb:RECHTSFORM>
+        </fb:FI_DKZ07>
+      </fb:FIRMA>
+      <fb:FUN fb:PNR="  A" fb:FKEN="GF" fb:FKENTEXT="GESCHÄFTSFÜHRER/IN (handelsrechtlich)">
+        <fb:FU_DKZ10 fb:AUFRECHT="1">
+          <fb:VART><fb:CODE>S</fb:CODE><fb:TEXT>vertritt selbständig</fb:TEXT></fb:VART>
+        </fb:FU_DKZ10>
+      </fb:FUN>
+      <fb:FUN fb:PNR="  B" fb:FKEN="GS" fb:FKENTEXT="GESELLSCHAFTER/IN"/>
+      <fb:FUN fb:PNR="  C" fb:FKEN="GF"><fb:FU_DKZ10 fb:AUFRECHT="0"/></fb:FUN>
+      <fb:PER fb:PNR="A"><fb:PE_DKZ02><fb:NAME_FORMATIERT>Test Manager</fb:NAME_FORMATIERT></fb:PE_DKZ02></fb:PER>
+      <fb:PER fb:PNR="B"><fb:PE_DKZ02><fb:NAME_FORMATIERT>Test Shareholder</fb:NAME_FORMATIERT></fb:PE_DKZ02></fb:PER>
+      <fb:PER fb:PNR="C"><fb:PE_DKZ02><fb:NAME_FORMATIERT>Former Manager</fb:NAME_FORMATIERT></fb:PE_DKZ02></fb:PER>
+      <fb:VOLLZ>
+        <fb:VNR>001</fb:VNR><fb:VOLLZUGSDATUM>2020-01-15</fb:VOLLZUGSDATUM>
+        <fb:HG><fb:CODE>999</fb:CODE><fb:TEXT>Example court</fb:TEXT></fb:HG>
+        <fb:AZ>TEST AZ 001</fb:AZ><fb:ANTRAGSTEXT>Example registration</fb:ANTRAGSTEXT>
+      </fb:VOLLZ>
+    </fb:AUSZUG_V2_RESPONSE>
+  </soap:Body>
+</soap:Envelope>

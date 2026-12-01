@@ -11,6 +11,13 @@ const findingLabels = {
   ambiguous_match: 'GISA could not confirm the licence holder',
 }
 
-export function sourceFindingLabel(finding) {
-  return findingLabels[finding] ?? 'Source result unavailable'
+const firmenbuchLabels = {
+  found: 'Company registration found',
+  no_record: 'No Firmenbuch record found',
+  ambiguous_match: 'Firmenbuch could not confirm the company · Review required',
+}
+
+export function sourceFindingLabel(finding, sourceName) {
+  const labels = sourceName === 'Firmenbuch' ? firmenbuchLabels : findingLabels
+  return labels[finding] ?? 'Source result unavailable'
 }

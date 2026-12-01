@@ -1,6 +1,7 @@
 """Test setup: in-memory SQLite database, never the shared PostgreSQL database."""
 
 import os
+from pathlib import Path
 
 # Must run before the app is imported. Assigning (not setdefault) guarantees
 # that values from backend/.env are never used: load_dotenv does not override
@@ -61,3 +62,9 @@ def verified_user(session):
 @pytest.fixture
 def unverified_user(session):
     return _add_user(session, "unverified@example.com", verified=False)
+
+
+@pytest.fixture
+def firmenbuch_extract():
+    path = Path(__file__).parent / "fixtures" / "firmenbuch_extract.xml"
+    return path.read_text(encoding="utf-8")

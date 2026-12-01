@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import FirmenbuchCompany from './FirmenbuchCompany.vue'
 import GisaLicences from './GisaLicences.vue'
 import { request } from './api/auth'
 import { sourceFindingLabel } from './source-findings'
@@ -20,14 +21,17 @@ function clearMessages() {
 
 function sourceDescription(source) {
   if (source.status === 'checked') {
-    if (source.finding) return sourceFindingLabel(source.finding)
+    if (source.finding) return sourceFindingLabel(source.finding, source.name)
     return source.valid ? 'Checked · Valid VAT number' : 'Checked · VAT number not valid'
   }
   if (source.status === 'unavailable') {
     return source.error?.message ?? 'Unavailable · Try again later'
   }
   if (source.status === 'missing_input') {
-    return source.name === 'GISA' ? 'Enter a Firmenbuch number to check GISA.' : 'VAT number not provided.'
+    if (source.name === 'GISA' || source.name === 'Firmenbuch') {
+      return 'Firmenbuch number not provided.'
+    }
+    return 'VAT number not provided.'
   }
   return 'Not yet implemented'
 }
@@ -114,10 +118,13 @@ async function checkPartner() {
         <div v-for="source in result.sources" :key="source.name" class="source">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceDescription(source) }}</dd>
+          <dd v-if="source.firmenbuch_details?.company">
+            <FirmenbuchCompany :company="source.firmenbuch_details.company" />
+          </dd>
           <dd v-if="source.gisa_licences?.length">
             <GisaLicences :licences="source.gisa_licences" />
           </dd>
-          <dd v-if="source.name === 'HFU List' && source.checked_at">
+          <dd v-if="(source.name === 'HFU List' || source.name === 'Firmenbuch') && source.checked_at">
             Checked on {{ new Date(source.checked_at).toLocaleString() }}
           </dd>
         </div>

@@ -10,12 +10,18 @@ const error = ref('')
 
 function checkStatus(sources) {
   const vies = sources.find((source) => source.name === 'VIES')
+  if (sources.some((source) => source.error?.code === 'firmenbuch_demo')) {
+    return 'Firmenbuch demo - simulated data'
+  }
   if (vies?.status === 'checked') {
     return vies.valid ? 'Valid VAT number' : 'Invalid VAT number'
   }
   if (vies?.status === 'missing_input') {
+    const firmenbuch = sources.find((source) => source.name === 'Firmenbuch')
+    if (firmenbuch?.finding) return sourceFindingLabel(firmenbuch.finding, firmenbuch.name)
     const gisa = sources.find((source) => source.name === 'GISA')
-    return gisa?.finding ? sourceFindingLabel(gisa.finding) : 'GISA unavailable'
+    if (gisa?.finding) return sourceFindingLabel(gisa.finding, gisa.name)
+    return 'Registry checks unavailable'
   }
   return vies?.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'
 }

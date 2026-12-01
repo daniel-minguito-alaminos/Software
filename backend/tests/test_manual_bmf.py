@@ -127,7 +127,13 @@ def test_manual_check_shows_hfu_and_preserves_the_result_in_history(signed_in_cl
     assert saved.json()["sources"][2] == hfu
 
 
-def test_manual_check_by_firmenbuch_number_saves_gisa_licences(signed_in_client, monkeypatch):
+def test_manual_check_by_firmenbuch_number_saves_registration_and_licences(
+    signed_in_client, monkeypatch, firmenbuch_extract,
+):
+    async def fb_response(number, _reference_date, _api_key):
+        assert number == "34160k"
+        return httpx.Response(200, text=firmenbuch_extract)
+
     async def bmf_unavailable():
         raise httpx.ConnectError("BMF unavailable")
 
@@ -148,13 +154,17 @@ def test_manual_check_by_firmenbuch_number_saves_gisa_licences(signed_in_client,
 
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_unavailable)
     monkeypatch.setattr("routers.partner_checks.check_gisa", gisa_lookup)
+    monkeypatch.setenv("FIRMENBUCH_API_KEY", "local-test-key")
+    monkeypatch.setattr("firmenbuch._fetch_extract", fb_response)
     response = signed_in_client.post("/partner-check", json={"firmenbuch_number": " 34160K "})
     assert response.status_code == 200
     result = response.json()
     assert result["identifier"] == "34160k"
     assert result["sources"][0]["status"] == "missing_input"
     assert result["sources"][2]["status"] == "missing_input"
-    gisa = result["sources"][-1]
+    firmenbuch, gisa = result["sources"][-2:]
+    assert firmenbuch["finding"] == "found"
+    assert firmenbuch["firmenbuch_details"]["company"]["representatives"][0]["person_id"] == "A"
     assert gisa["finding"] == "active"
     assert gisa["gisa_licences"][0]["description"] == "Construction"
     assert gisa["gisa_licences"][0]["responsible_person"]["last_name"] == "Manager"
@@ -163,7 +173,7 @@ def test_manual_check_by_firmenbuch_number_saves_gisa_licences(signed_in_client,
     assert history.json()[0]["id"] == result["id"]
     saved = signed_in_client.get(f"/partner-checks/{result['id']}")
     assert saved.status_code == 200
-    assert saved.json()["sources"][-1] == gisa
+    assert saved.json()["sources"][-2:] == [firmenbuch, gisa]
 
 
 @pytest.mark.parametrize("inputs", [{}, {"firmenbuch_number": "wrong"}])

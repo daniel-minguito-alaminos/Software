@@ -5,6 +5,7 @@ from hashlib import sha256
 from uuid import UUID
 from xml.etree import ElementTree as ET
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -184,7 +185,7 @@ def test_invalid_input_returns_422_before_any_lookup(client, token_headers, monk
 
 @pytest.mark.parametrize("configure_gisa", [False, True])
 def test_authenticated_route_checks_configured_sources_and_saves_findings(
-    client, token_headers, monkeypatch, configure_gisa,
+    client, token_headers, monkeypatch, configure_gisa, firmenbuch_extract,
 ):
     async def vies(vat_number):
         assert vat_number == FULL_REQUEST["vat_number"]
@@ -204,6 +205,10 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
             <hfuListeEpuJN>N</hfuListeEpuJN></auftragnehmerRS>
           </h:dienstgeberAbfragenResponse></soap:Body></soap:Envelope>"""
 
+    async def fb_response(number, _reference_date, _api_key):
+        assert number == FULL_REQUEST["firmenbuch_number"]
+        return httpx.Response(200, text=firmenbuch_extract.replace("034160 k", "123456 a"))
+
     async def gisa_response(_client, _key, operation, fields):
         assert operation == "GetGewerbeV2"
         assert fields == {"GISAZahl": FULL_REQUEST["gisa_number"]}
@@ -217,6 +222,8 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_csv)
     monkeypatch.setenv("HFU_CALLER_UID", "ATU12345677")
     monkeypatch.setattr("hfu.fetch_hfu_response", hfu_response)
+    monkeypatch.setenv("FIRMENBUCH_API_KEY", "local-test-key")
+    monkeypatch.setattr("firmenbuch._fetch_extract", fb_response)
     if configure_gisa:
         monkeypatch.setenv("GISA_API_KEY", "example-test-key")
         monkeypatch.setattr("gisa.httpx.AsyncClient", lambda **_: nullcontext())
@@ -228,14 +235,16 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
     assert response.status_code == 200
     result = response.json()
     UUID(result["id"])
-    assert result["completion"] == "partial"
+    assert result["completion"] == ("complete" if configure_gisa else "partial")
     assert result["overall_result"] == "review_required"
     assert result["sources"][0]["finding"] == "valid"
     bmf = result["sources"][1]
     assert bmf["finding"] == "confirmed_match"
     assert bmf["details"]["dataset_retrieved_at"]
     assert result["sources"][2]["finding"] == "listed"
-    assert result["sources"][3]["error"]["code"] == "adapter_not_configured"
+    firmenbuch = result["sources"][3]
+    assert firmenbuch["finding"] == "found"
+    assert firmenbuch["details"]["company"]["company_name"] == "Example Construction GmbH"
     gisa = result["sources"][4]
     if configure_gisa:
         assert gisa["finding"] == "unknown"
@@ -244,7 +253,7 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
         assert gisa["error"]["code"] == "api_key_not_configured"
     saved = client.get(f"/checks/{result['id']}", headers=token_headers)
     assert saved.status_code == 200
-    assert saved.json()["sources"][4] == gisa
+    assert saved.json()["sources"][3:] == [firmenbuch, gisa]
 
 
 def test_openapi_documents_request_examples_and_bearer_authentication(client):

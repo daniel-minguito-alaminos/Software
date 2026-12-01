@@ -21,7 +21,7 @@ Send `POST /checks` with an organisation API token in the `Authorization: Bearer
 
 Set `CHECK_VIES_TIMEOUT_SECONDS`, `CHECK_BMF_TIMEOUT_SECONDS`, `CHECK_HFU_TIMEOUT_SECONDS`, `CHECK_FIRMENBUCH_TIMEOUT_SECONDS` or `CHECK_GISA_TIMEOUT_SECONDS` in `backend/.env` to set the elapsed time limit for the corresponding lookup. Each defaults to 10 seconds and accepts a positive number.
 
-VIES and BMF use their live sources. HFU uses its live source when the caller UID is configured. GISA V2 uses its live source when the API key is configured. Eligible sources without an adapter report `adapter_not_configured`. `POST /checks` returns the combined result immediately. Saved results and retrieval by UUID are covered by BIZ-52.
+VIES and BMF use their live sources. HFU uses its live source when the caller UID is configured. Firmenbuch and GISA V2 each use their live source when their API key is configured. Eligible sources without an adapter report `adapter_not_configured`. `POST /checks` returns the combined result immediately. Saved results and retrieval by UUID are covered by BIZ-52.
 
 Adapters that claim to have identified a company record can pass its identifiers in `details.matched_identifiers`. The service checks that claim before accepting the result. Name-based candidates can be reported with their source-specific findings, such as `possible_match` for BMF, without claiming a matched record.
 
@@ -71,3 +71,12 @@ Send `{"firmenbuch_number": "34160k"}` to search for licences held by PORR Bau G
 A documented end date or full suspension gives an inactive result. A licence is marked active when its effective date has arrived and the suspension flag explicitly indicates it is not suspended. Missing status evidence gives `unknown`. The search and all detail requests share the `CHECK_GISA_TIMEOUT_SECONDS` deadline. If the licence list arrives before the deadline, verified search records remain available even when a detail request fails or times out. Each affected record includes a `detail_error`. A search result with insufficient holder evidence cannot produce an all-clear result. Missing lookup input, missing or rejected credentials, and provider failures have separate error codes.
 
 The SOAP XML and response handling are tested with simulated replies. Confirm the configured key against the live service by running the example above in Swagger and checking the `GISA` source in the response.
+
+
+## Firmenbuch register (BIZ-48)
+
+The adapter calls the [JustizOnline HVD Auszug V2 SOAP service](https://justizonline.gv.at/jop/web/assets/iwg/WebService-HVD.zip) and requests the documented `Kurzinformation` scope. Set `FIRMENBUCH_API_KEY` in `backend/.env` to an approved JustizOnline HVD token and restart FastAPI. The adapter sends that token in the provider's `X-API-KEY` header. The application's own API bearer token authorises `POST /checks` separately. Use the [JustizOnline information reuse portal](https://justizonline.gv.at/jop/web/iwg) for access and approval.
+
+The request uses the supplied `firmenbuch_number` and the current date in Austria. The response is linked to the requested company by its returned number. A verified extract gives `found`, with company name, available registration details and named representatives when the extract provides them. Representative identifiers are scoped to the extract. The provider scope, reference date, provider timestamp and checksum are retained when available. `ambiguous_match` flags a conflicting identity. An explicit no-record SOAP fault can give `no_record`. Generic faults, missing or rejected keys, malformed replies, rate limits and timeouts give `unavailable`. If no number was supplied, the source reports `missing_input`.
+
+For a live check, run the web form with Firmenbuch number `61689w` and verify the Firmenbuch row and the saved **Check details** for STRABAG AG. Test the API with `{"firmenbuch_number": "61689w"}` in an authenticated `POST /checks` and inspect the Firmenbuch source, then retrieve the same check by ID. The automated tests use simulated SOAP replies. Verify the provider's live no-record response before relying on that outcome in a deployment.
