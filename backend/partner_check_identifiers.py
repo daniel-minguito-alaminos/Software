@@ -18,7 +18,7 @@ SOURCE_FIELDS: dict[SourceName, tuple[str, ...]] = {
     "BMF": ("vat_number", "firmenbuch_number", "company_name"),
     "HFU": ("vat_number",),
     "Firmenbuch": ("firmenbuch_number",),
-    "GISA": ("gisa_number", "company_name"),
+    "GISA": ("gisa_number", "firmenbuch_number"),
 }
 
 
@@ -36,6 +36,11 @@ def missing_source_inputs(request: PartnerCheckInput) -> dict[SourceName, Partne
             missing = ["vat_number"]
             message = "Supply an Austrian VAT number for the HFU lookup."
             details = {"missing_fields": missing}
+        elif source == "GISA":
+            if request.gisa_number or request.firmenbuch_number:
+                continue
+            message = "Supply a GISA licence number or Firmenbuch number for GISA."
+            details = {"any_of_fields": list(fields)}
         elif missing:
             message = "Supply the following fields: " + ", ".join(missing) + "."
             details = {"missing_fields": missing}

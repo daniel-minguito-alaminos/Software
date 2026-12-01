@@ -18,11 +18,14 @@ def test_register_numbers_preserve_leading_zeros():
     assert request.gisa_number == "00123456"
 
 
+def test_gisa_only_request_is_valid():
+    assert PartnerCheckInput(gisa_number="00123456").gisa_number == "00123456"
+
+
 @pytest.mark.parametrize(
     "payload",
     [
         {},
-        {"gisa_number": "123456"},
         {"vat_number": "AT!"},
         {"vat_number": "ATU12345678", "firmenbuch_number": "1234567a"},
         {"company_name": "Example GmbH", "gisa_number": "12X"},

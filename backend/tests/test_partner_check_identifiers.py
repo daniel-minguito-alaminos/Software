@@ -65,16 +65,14 @@ def test_existing_vat_routes_reject_bad_input_before_lookup(client, monkeypatch,
 
 
 def test_only_source_without_required_input_is_skipped():
-    request = PartnerCheckInput(
-        vat_number="ATU12345678", firmenbuch_number="123456a", company_name="Example GmbH",
-    )
+    request = PartnerCheckInput(vat_number="ATU12345678", company_name="Example GmbH")
 
     results = missing_source_inputs(request)
 
-    assert set(results) == {"GISA"}
+    assert set(results) == {"GISA", "Firmenbuch"}
     assert results["GISA"].status == "missing_input"
     assert results["GISA"].checked_at is None
-    assert results["GISA"].details == {"missing_fields": ["gisa_number"]}
+    assert results["GISA"].details == {"any_of_fields": ["gisa_number", "firmenbuch_number"]}
 
 
 def test_non_austrian_vat_can_run_in_vies_but_not_hfu():

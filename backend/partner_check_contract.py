@@ -55,12 +55,12 @@ class PartnerIdentifiers(BaseModel):
     )
     company_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] | None = Field(
         default=None,
-        description="Company name for BMF candidate matching and the GISA V1 licence-holder lookup.",
+        description="Company name for BMF candidate matching.",
     )
     gisa_number: str | None = Field(
         default=None,
         pattern=r"^[0-9]{1,10}$",
-        description="GISA licence number as a string. GISA V1 also requires the licence-holder name.",
+        description="GISA V2 licence number as a string. It takes precedence over a company-wide GISA search.",
     )
 
     @field_validator("vat_number", mode="before")
@@ -93,8 +93,8 @@ class PartnerIdentifiers(BaseModel):
 class PartnerCheckInput(PartnerIdentifiers):
     @model_validator(mode="after")
     def require_usable_input(self) -> Self:
-        if self.vat_number is None and self.firmenbuch_number is None and self.company_name is None:
-            raise ValueError("Supply a VAT number, Firmenbuch number, or company name.")
+        if all(value is None for value in (self.vat_number, self.firmenbuch_number, self.company_name, self.gisa_number)):
+            raise ValueError("Supply a VAT number, Firmenbuch number, company name, or GISA licence number.")
         return self
 
 

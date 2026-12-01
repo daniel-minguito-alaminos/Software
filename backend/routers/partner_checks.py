@@ -4,17 +4,19 @@ from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
 from bmf import check_bmf
 from database import get_session
+from gisa import GisaLicence, check_gisa
 from hfu import HfuCheckDetails, check_hfu
 from models import PartnerCheck, User
 from partner_check_contract import (
     AUSTRIAN_VAT_NUMBER_PATTERN,
     PartnerCheckInput,
+    PartnerSourceError,
     PartnerSourceResult,
     normalize_vat_number,
 )
@@ -26,16 +28,22 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 class PartnerCheckRequest(BaseModel):
-    identifier: str
+    identifier: str | None = None
+    firmenbuch_number: str | None = None
 
 
 class SourceResult(BaseModel):
     name: str
-    status: Literal["checked", "unavailable", "not_implemented"]
+    status: Literal["checked", "missing_input", "unavailable", "not_implemented"]
     valid: bool | None = None
-    finding: Literal["confirmed_match", "possible_match", "no_match", "listed", "not_listed"] | None = None
+    finding: Literal[
+        "confirmed_match", "possible_match", "no_match", "listed", "not_listed",
+        "active", "inactive", "no_record", "ambiguous_match", "unknown",
+    ] | None = None
     checked_at: datetime | None = None
     hfu_details: HfuCheckDetails | None = None
+    gisa_licences: list[GisaLicence] | None = None
+    error: PartnerSourceError | None = None
 
 
 class PartnerCheckResult(BaseModel):
@@ -57,7 +65,9 @@ def require_organization(user: User) -> int:
     return user.organization_id
 
 
-async def check_manual_vies(identifier: str) -> SourceResult:
+async def check_manual_vies(identifier: str | None) -> SourceResult:
+    if identifier is None:
+        return SourceResult(name="VIES", status="missing_input")
     try:
         valid = await check_vat_number(identifier)
     except HTTPException as exc:
@@ -73,10 +83,12 @@ def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult
         hfu_details = HfuCheckDetails.model_validate(result.details)
     return SourceResult(
         name=name,
-        status="checked" if result.status == "checked" else "unavailable",
+        status=result.status,
         finding=result.finding,
         checked_at=result.checked_at,
         hfu_details=hfu_details,
+        gisa_licences=(result.details or {}).get("licences") if result.source == "GISA" else None,
+        error=result.error if result.source == "GISA" else None,
     )
 
 
@@ -91,20 +103,30 @@ async def check_partner(
     session: SessionDep,
 ):
     organization_id = require_organization(current_user)
-    identifier = normalize_vat_number(body.identifier)
+    identifier = normalize_vat_number(body.identifier) if body.identifier is not None else None
 
-    if not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
+    if identifier is not None and not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
         raise HTTPException(
             status_code=422,
             detail="Enter an Austrian VAT / UID number: ATU followed by eight digits.",
         )
 
-    request = PartnerCheckInput(vat_number=identifier)
+    if identifier is None and body.firmenbuch_number is None:
+        raise HTTPException(status_code=422, detail="Enter an Austrian VAT / UID or Firmenbuch number.")
+
+    try:
+        request = PartnerCheckInput(vat_number=identifier, firmenbuch_number=body.firmenbuch_number)
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Enter a valid Firmenbuch number, for example 34160k.",
+        ) from exc
     timeouts = get_source_timeouts()
-    vies_result, bmf_result, hfu_result = await asyncio.gather(
+    vies_result, bmf_result, hfu_result, gisa_result = await asyncio.gather(
         check_manual_vies(identifier),
         run_source("BMF", request, check_bmf, timeouts["BMF"]),
         run_source("HFU", request, check_hfu, timeouts["HFU"]),
+        run_source("GISA", request, check_gisa, timeouts["GISA"]),
     )
 
     sources = [
@@ -112,11 +134,11 @@ async def check_partner(
         manual_source_result("BMF Fake Company List", bmf_result),
         manual_source_result("HFU List", hfu_result),
         SourceResult(name="Firmenbuch", status="not_implemented"),
-        SourceResult(name="GISA", status="not_implemented"),
+        manual_source_result("GISA", gisa_result),
     ]
 
     check = PartnerCheck(
-        identifier=identifier,
+        identifier=identifier or request.firmenbuch_number,
         organization_id=organization_id,
         initiated_by_user_id=current_user.id,
         sources=[source.model_dump(mode="json", exclude_none=True) for source in sources],

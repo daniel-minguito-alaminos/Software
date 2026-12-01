@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
+import GisaLicences from '../GisaLicences.vue'
 import { request } from '../api/auth'
 import { sourceFindingLabel } from '../source-findings'
 
@@ -17,7 +18,11 @@ function sourceStatus(source) {
     if (source.finding) return sourceFindingLabel(source.finding)
     return source.valid ? 'Valid VAT number' : 'Invalid VAT number'
   }
-  return source.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'
+  if (source.status === 'unavailable') return source.error?.message ?? 'Unavailable'
+  if (source.status === 'missing_input') {
+    return source.name === 'GISA' ? 'Firmenbuch number not provided.' : 'VAT number not provided.'
+  }
+  return 'Not yet implemented'
 }
 
 onMounted(async () => {
@@ -48,6 +53,9 @@ onMounted(async () => {
         <div v-for="source in check.sources" :key="source.name">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceStatus(source) }}</dd>
+          <dd v-if="source.gisa_licences?.length">
+            <GisaLicences :licences="source.gisa_licences" />
+          </dd>
           <dd v-if="source.name === 'HFU List' && source.checked_at">
             Checked on {{ new Date(source.checked_at).toLocaleString() }}
           </dd>

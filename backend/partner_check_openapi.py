@@ -41,13 +41,20 @@ RESPONSE_EXAMPLES = {
         completion="partial",
         overall_result="inconclusive",
         sources=[
-            *CHECKED_SOURCES[:-1],
+            *CHECKED_SOURCES[:3],
+            PartnerSourceResult(
+                source="Firmenbuch",
+                status="missing_input",
+                finding=None,
+                checked_at=None,
+                error={"code": "missing_input", "message": "Supply a Firmenbuch number."},
+            ),
             PartnerSourceResult(
                 source="GISA",
                 status="missing_input",
                 finding=None,
                 checked_at=None,
-                error={"code": "missing_input", "message": "Supply a GISA licence number."},
+                error={"code": "missing_input", "message": "Supply a GISA licence number or Firmenbuch number."},
             ),
         ],
     ),
@@ -71,7 +78,7 @@ RESPONSE_EXAMPLES = {
 EXAMPLE_LABELS = {
     "complete": "Complete check with no findings",
     "adverseFinding": "VIES reports an invalid UID",
-    "missingInput": "GISA licence number is missing",
+    "missingInput": "GISA and Firmenbuch lookup identifiers are missing",
     "sourceUnavailable": "VIES is unavailable and the other results are retained",
 }
 REQUEST_EXAMPLES = {
@@ -79,6 +86,10 @@ REQUEST_EXAMPLES = {
     "partnerCheckVatOnlyRequest": {
         "summary": "Request with only a VAT number",
         "value": {"vat_number": REQUEST_EXAMPLE["vat_number"]},
+    },
+    "partnerCheckGisaCompanyRequest": {
+        "summary": "GISA V2 search by Firmenbuch number",
+        "value": {"firmenbuch_number": "34160k"},
     },
 }
 OPENAPI_RESPONSE_EXAMPLES = {
@@ -115,7 +126,7 @@ def add_partner_check_contract(schema: dict) -> dict:
         "| BMF | Austrian VAT number or Firmenbuch number for an exact match, or `company_name` for a possible match |\n"
         "| HFU | `vat_number` as the partner's Austrian UID. The service also requires the caller's identifier. |\n"
         "| Firmenbuch | `firmenbuch_number` |\n"
-        "| GISA V1 | `gisa_number` and `company_name` as the licence-holder name |",
+        "| GISA V2 | `gisa_number` for one licence or `firmenbuch_number` for the company's licences |",
         "Submit the fields you have. Malformed supplied fields are validation errors. "
         "When an otherwise valid request lacks input for one source, that source reports `missing_input`.",
         "`checked` means the source returned a finding. `unavailable` means it could not be checked. "

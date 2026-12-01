@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue'
+import GisaLicences from './GisaLicences.vue'
 import { request } from './api/auth'
 import { sourceFindingLabel } from './source-findings'
 
 const vatNumber = ref('')
+const firmenbuchNumber = ref('')
 const checking = ref(false)
 const error = ref('')
 const result = ref(null)
@@ -22,7 +24,10 @@ function sourceDescription(source) {
     return source.valid ? 'Checked · Valid VAT number' : 'Checked · VAT number not valid'
   }
   if (source.status === 'unavailable') {
-    return 'Unavailable · Try again later'
+    return source.error?.message ?? 'Unavailable · Try again later'
+  }
+  if (source.status === 'missing_input') {
+    return source.name === 'GISA' ? 'Enter a Firmenbuch number to check GISA.' : 'VAT number not provided.'
   }
   return 'Not yet implemented'
 }
@@ -32,12 +37,17 @@ async function checkPartner() {
   clearMessages()
 
   const identifier = vatNumber.value.replace(/\s/g, '').toUpperCase()
-  if (!identifier) {
-    error.value = 'Enter a VAT / UID number.'
+  const firmenbuch = firmenbuchNumber.value.trim().toLowerCase()
+  if (!identifier && !firmenbuch) {
+    error.value = 'Enter a VAT / UID or Firmenbuch number.'
     return
   }
-  if (!/^ATU[0-9]{8}$/.test(identifier)) {
+  if (identifier && !/^ATU[0-9]{8}$/.test(identifier)) {
     error.value = 'Enter ATU followed by eight digits, for example ATU12345678.'
+    return
+  }
+  if (firmenbuch && !/^[0-9]{1,6}[a-z]$/.test(firmenbuch)) {
+    error.value = 'Enter a valid Firmenbuch number, for example 34160k.'
     return
   }
 
@@ -45,7 +55,10 @@ async function checkPartner() {
   try {
     result.value = await request('/partner-check', {
       method: 'POST',
-      body: JSON.stringify({ identifier }),
+      body: JSON.stringify({
+        identifier: identifier || undefined,
+        firmenbuch_number: firmenbuch || undefined,
+      }),
     })
   } catch (err) {
     error.value = err.status === 401
@@ -60,6 +73,7 @@ async function checkPartner() {
 <template>
   <section class="vat-check" aria-labelledby="partner-check-title">
     <h2 id="partner-check-title">Check a business partner</h2>
+    <p id="partner-check-inputs">Enter either number or both.</p>
 
     <form @submit.prevent="checkPartner">
       <label for="vat-number">Austrian VAT / UID number</label>
@@ -69,7 +83,18 @@ async function checkPartner() {
         type="text"
         placeholder="ATU12345678"
         autocomplete="off"
-        aria-required="true"
+        aria-describedby="partner-check-inputs"
+        :disabled="checking"
+        @input="clearMessages"
+      />
+      <label for="firmenbuch-number">Firmenbuch number</label>
+      <input
+        id="firmenbuch-number"
+        v-model="firmenbuchNumber"
+        type="text"
+        placeholder="34160k"
+        autocomplete="off"
+        aria-describedby="partner-check-inputs"
         :disabled="checking"
         @input="clearMessages"
       />
@@ -78,7 +103,7 @@ async function checkPartner() {
       </button>
     </form>
 
-    <p v-if="checking" role="status">Checking VIES, BMF and HFU. This may take a few seconds.</p>
+    <p v-if="checking" role="status">Checking the available sources…</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
 
     <div v-if="result" class="results" role="status">
@@ -89,6 +114,9 @@ async function checkPartner() {
         <div v-for="source in result.sources" :key="source.name" class="source">
           <dt>{{ source.name }}</dt>
           <dd>{{ sourceDescription(source) }}</dd>
+          <dd v-if="source.gisa_licences?.length">
+            <GisaLicences :licences="source.gisa_licences" />
+          </dd>
           <dd v-if="source.name === 'HFU List' && source.checked_at">
             Checked on {{ new Date(source.checked_at).toLocaleString() }}
           </dd>
@@ -127,6 +155,10 @@ input {
 
 .results, .vat-check p {
   margin: 16px 0 0;
+}
+
+#partner-check-inputs {
+  margin: 0 0 12px;
 }
 
 .error {

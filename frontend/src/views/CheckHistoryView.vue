@@ -2,15 +2,20 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { request } from '../api/auth'
+import { sourceFindingLabel } from '../source-findings'
 
 const checks = ref([])
 const loading = ref(true)
 const error = ref('')
 
-function viesStatus(sources) {
+function checkStatus(sources) {
   const vies = sources.find((source) => source.name === 'VIES')
   if (vies?.status === 'checked') {
     return vies.valid ? 'Valid VAT number' : 'Invalid VAT number'
+  }
+  if (vies?.status === 'missing_input') {
+    const gisa = sources.find((source) => source.name === 'GISA')
+    return gisa?.finding ? sourceFindingLabel(gisa.finding) : 'GISA unavailable'
   }
   return vies?.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'
 }
@@ -41,7 +46,7 @@ onMounted(async () => {
           {{ check.identifier }}
         </RouterLink>
         · {{ new Date(check.checked_at).toLocaleString() }}
-        · {{ viesStatus(check.sources) }}
+        · {{ checkStatus(check.sources) }}
       </li>
     </ul>
   </main>

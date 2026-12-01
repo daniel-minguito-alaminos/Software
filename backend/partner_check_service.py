@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import JsonValue
 
 from bmf import check_bmf
+from gisa import check_gisa
 from hfu import check_hfu
 from partner_check_contract import (
     MultiSourceCheckResult,
@@ -57,7 +58,9 @@ async def check_vies(request: PartnerCheckInput) -> PartnerSourceResult:
 
 
 # The other registries register their adapters here as they are integrated.
-SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {"VIES": check_vies, "BMF": check_bmf, "HFU": check_hfu}
+SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {
+    "VIES": check_vies, "BMF": check_bmf, "HFU": check_hfu, "GISA": check_gisa,
+}
 
 
 def unavailable_source(
@@ -88,7 +91,11 @@ async def run_source(
 
     attempted_at = datetime.now(timezone.utc)
     try:
-        result = await asyncio.wait_for(adapter(request), timeout=timeout)
+        if adapter is check_gisa:
+            # GISA manages its deadline so it can return licences found before detail requests time out.
+            result = await check_gisa(request, timeout=timeout)
+        else:
+            result = await asyncio.wait_for(adapter(request), timeout=timeout)
         if not isinstance(result, PartnerSourceResult) or result.source != source:
             raise ValueError("The adapter returned a result for the wrong source or of the wrong type.")
         if result.status == "checked" and result.details and "matched_identifiers" in result.details:
@@ -104,7 +111,8 @@ async def run_source(
                 )
         return result
     except TimeoutError:
-        details = {"lookup_identifier": request.vat_number} if source == "HFU" else None
+        identifiers = {"HFU": request.vat_number, "GISA": request.gisa_number or request.firmenbuch_number}
+        details = {"lookup_identifier": identifiers[source]} if source in identifiers else None
         return unavailable_source(source, "timeout", "The source did not respond in time.", attempted_at, details)
     except HTTPException:
         return unavailable_source(source, "provider_error", "The source could not complete the lookup.", attempted_at)

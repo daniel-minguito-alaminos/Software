@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 import httpx
 import pytest
@@ -6,6 +6,7 @@ import pytest
 from auth_session import get_current_user
 from main import app
 from models import Organization, PartnerCheck, User
+from partner_check_contract import PartnerSourceResult
 
 
 VAT_NUMBER = "ATU12345678"
@@ -46,6 +47,7 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
     assert response.status_code == 200
     result = response.json()
     assert result["sources"][0] == {"name": "VIES", "status": "checked", "valid": True}
+    assert result["sources"][-1]["status"] == "missing_input"
     bmf = result["sources"][1]
     assert bmf["name"] == "BMF Fake Company List"
     assert bmf["status"] == "checked"
@@ -123,3 +125,48 @@ def test_manual_check_shows_hfu_and_preserves_the_result_in_history(signed_in_cl
     saved = signed_in_client.get(f"/partner-checks/{result['id']}")
     assert saved.status_code == 200
     assert saved.json()["sources"][2] == hfu
+
+
+def test_manual_check_by_firmenbuch_number_saves_gisa_licences(signed_in_client, monkeypatch):
+    async def bmf_unavailable():
+        raise httpx.ConnectError("BMF unavailable")
+
+    async def gisa_lookup(request):
+        assert request.firmenbuch_number == "34160k"
+        assert request.vat_number is None
+        return PartnerSourceResult(
+            source="GISA", status="checked", finding="active", checked_at=datetime.now(timezone.utc),
+            details={"licences": [{
+                "gisa_number": "24028585",
+                "company_name": "Example GmbH",
+                "firmenbuch_number": "034160k",
+                "description": "Construction",
+                "status": "active",
+                "responsible_person": {"first_name": "Test", "last_name": "Manager"},
+            }]},
+        )
+
+    monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_unavailable)
+    monkeypatch.setattr("routers.partner_checks.check_gisa", gisa_lookup)
+    response = signed_in_client.post("/partner-check", json={"firmenbuch_number": " 34160K "})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["identifier"] == "34160k"
+    assert result["sources"][0]["status"] == "missing_input"
+    assert result["sources"][2]["status"] == "missing_input"
+    gisa = result["sources"][-1]
+    assert gisa["finding"] == "active"
+    assert gisa["gisa_licences"][0]["description"] == "Construction"
+    assert gisa["gisa_licences"][0]["responsible_person"]["last_name"] == "Manager"
+    history = signed_in_client.get("/partner-checks")
+    assert history.status_code == 200
+    assert history.json()[0]["id"] == result["id"]
+    saved = signed_in_client.get(f"/partner-checks/{result['id']}")
+    assert saved.status_code == 200
+    assert saved.json()["sources"][-1] == gisa
+
+
+@pytest.mark.parametrize("inputs", [{}, {"firmenbuch_number": "wrong"}])
+def test_manual_check_rejects_missing_or_malformed_identifiers(signed_in_client, inputs):
+    response = signed_in_client.post("/partner-check", json=inputs)
+    assert response.status_code == 422

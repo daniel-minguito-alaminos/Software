@@ -9,7 +9,7 @@ Server code of BizPartnerCheck: REST API, API token handling, connections to the
 | BMF | At least one of Austrian `vat_number`, `firmenbuch_number` or `company_name` | Compare supported identifiers exactly. The name is used to find possible matches. [BMF list](https://www.bmf.gv.at/themen/betrugsbekaempfung/liste-scheinunternehmen.html) |
 | HFU | Austrian `vat_number` | Use the normalised Austrian UID as the contractor identifier. Set the authorised caller's UID separately in `HFU_CALLER_UID`. [ÖGK service documentation](https://www.sozialversicherung.gv.at/cdscontent/load?contentid=10008.731907&version=1701784688) |
 | Firmenbuch | `firmenbuch_number` | Strip surrounding whitespace and lowercase the suffix. Accept one to six digits followed by a letter. Preserve leading zeros in the value and treat the padded and unpadded forms as the same number during identity comparison. [Austrian Judiciary](https://edikte.justiz.gv.at/edikte/ex/edparm3.nsf/hb/oz_fn) |
-| GISA V1 | `gisa_number` and `company_name` | Strip surrounding whitespace. The GISA number is one to ten digits and remains a string. Pass the licence-holder name with its internal spelling and spacing intact. V1 verifies a known licence. [GISA V1 interface](https://www.bmwet.gv.at/dam/jcr:7b9317cf-f5a6-462d-b441-84492e75c831/GISA%20Schnittstelle%20V1%20bf.pdf) |
+| GISA V2 | `gisa_number` or `firmenbuch_number` | A GISA number identifies one licence and takes precedence when both fields are supplied. A Firmenbuch number searches the company’s licences. [GISA interface](https://www.bmwet.gv.at/Themen/Unternehmen/GISA_Gewerbeinformationssystem/GISA_Schnittstelle.html) |
 
 Validate the full request with `PartnerCheckInput` before calling any adapter. Invalid fields are identified by the Pydantic validation errors. For a valid request, `missing_source_inputs()` supplies `missing_input` results with `details.missing_fields` for the sources to skip. Sources absent from that mapping can still run. For example, a non-Austrian VAT number can be sent to VIES while HFU reports missing input for its Austrian lookup.
 
@@ -21,7 +21,7 @@ Send `POST /checks` with an organisation API token in the `Authorization: Bearer
 
 Set `CHECK_VIES_TIMEOUT_SECONDS`, `CHECK_BMF_TIMEOUT_SECONDS`, `CHECK_HFU_TIMEOUT_SECONDS`, `CHECK_FIRMENBUCH_TIMEOUT_SECONDS` or `CHECK_GISA_TIMEOUT_SECONDS` in `backend/.env` to set the elapsed time limit for the corresponding lookup. Each defaults to 10 seconds and accepts a positive number.
 
-VIES and BMF use their live sources. HFU uses its live source when the caller UID is configured. Other eligible sources report `adapter_not_configured` until their adapters are registered. `POST /checks` returns the combined result immediately. Saved results and retrieval by UUID are covered by BIZ-52.
+VIES and BMF use their live sources. HFU uses its live source when the caller UID is configured. GISA V2 uses its live source when the API key is configured. Eligible sources without an adapter report `adapter_not_configured`. `POST /checks` returns the combined result immediately. Saved results and retrieval by UUID are covered by BIZ-52.
 
 Adapters that claim to have identified a company record can pass its identifiers in `details.matched_identifiers`. The service checks that claim before accepting the result. Name-based candidates can be reported with their source-specific findings, such as `possible_match` for BMF, without claiming a matched record.
 
@@ -61,3 +61,13 @@ python -m pytest tests/test_saved_combined_checks.py -q
 ```
 
 The PostgreSQL test upgrades from the previous revision with a VIES record already present, repeats the upgrade, saves and reloads a result with five simulated sources, verifies cascading deletion and rolls back before reapplying the migration. To roll back the application, switch to the previous backend revision. If the schema must also be rolled back, back up the database first and run `python -m alembic downgrade c41e7e4ac528`. The schema downgrade drops the two new tables and their saved combined results. Restore the backup to recover those records.
+
+## GISA V2 business licences (BIZ-49)
+
+Set `GISA_API_KEY` in `backend/.env` and restart the backend. Request the credential from the [GISA V2 key issuance portal](https://www.gisa.gv.at/sst-Neuausstellung). The key goes into the SOAP request sent by the backend. The application API bearer token authorises `POST /checks` separately.
+
+Send `{"firmenbuch_number": "34160k"}` to search for licences held by PORR Bau GmbH via `SearchPersonJur`. The adapter verifies the holder's Firmenbuch number and retrieves details using `GetGewerbeV2`. For a known licence, send `{"gisa_number": "24028585", "firmenbuch_number": "34160k"}`. The shared identity check compares both identifiers when the provider supplies them. The `GISA` result contains its licences in `details.licences`, including available descriptions and responsible-person names.
+
+A documented end date or full suspension gives an inactive result. A licence is marked active when its effective date has arrived and the suspension flag explicitly indicates it is not suspended. Missing status evidence gives `unknown`. The search and all detail requests share the `CHECK_GISA_TIMEOUT_SECONDS` deadline. If the licence list arrives before the deadline, verified search records remain available even when a detail request fails or times out. Each affected record includes a `detail_error`. A search result with insufficient holder evidence cannot produce an all-clear result. Missing lookup input, missing or rejected credentials, and provider failures have separate error codes.
+
+The SOAP XML and response handling are tested with simulated replies. Confirm the configured key against the live service by running the example above in Swagger and checking the `GISA` source in the response.

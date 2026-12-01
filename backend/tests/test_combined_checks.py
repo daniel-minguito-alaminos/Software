@@ -1,7 +1,9 @@
 import asyncio
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from uuid import UUID
+from xml.etree import ElementTree as ET
 
 import pytest
 from fastapi import HTTPException
@@ -110,15 +112,15 @@ def test_ineligible_source_is_skipped(adapters):
         pytest.fail("GISA lookup received incomplete input")
 
     adapters["GISA"] = must_not_run
-    request = {key: value for key, value in FULL_REQUEST.items() if key != "gisa_number"}
+    request = {"vat_number": FULL_REQUEST["vat_number"]}
 
     result = run(adapters, request)
 
     assert result.completion == "partial"
     assert result.overall_result == "inconclusive"
     assert result.sources[-1].status == "missing_input"
-    assert result.sources[-1].details == {"missing_fields": ["gisa_number"]}
-    assert all(entry.status == "checked" for entry in result.sources[:-1])
+    assert result.sources[-1].details == {"any_of_fields": ["gisa_number", "firmenbuch_number"]}
+    assert all(entry.status == "checked" for entry in result.sources[:3])
 
 
 def test_mismatched_identity_is_visible_and_excluded_from_findings(adapters):
@@ -180,8 +182,9 @@ def test_invalid_input_returns_422_before_any_lookup(client, token_headers, monk
     assert response.json()["detail"][0]["loc"] == ["body", "vat_number"]
 
 
-def test_authenticated_route_checks_vies_bmf_and_hfu_and_accounts_for_unconnected_sources(
-    client, token_headers, monkeypatch,
+@pytest.mark.parametrize("configure_gisa", [False, True])
+def test_authenticated_route_checks_configured_sources_and_saves_findings(
+    client, token_headers, monkeypatch, configure_gisa,
 ):
     async def vies(vat_number):
         assert vat_number == FULL_REQUEST["vat_number"]
@@ -201,10 +204,25 @@ def test_authenticated_route_checks_vies_bmf_and_hfu_and_accounts_for_unconnecte
             <hfuListeEpuJN>N</hfuListeEpuJN></auftragnehmerRS>
           </h:dienstgeberAbfragenResponse></soap:Body></soap:Envelope>"""
 
+    async def gisa_response(_client, _key, operation, fields):
+        assert operation == "GetGewerbeV2"
+        assert fields == {"GISAZahl": FULL_REQUEST["gisa_number"]}
+        return ET.fromstring("""<GetGewerbeV2Result><Gewerbe>
+          <GISAZahl>123456</GISAZahl><InhaberDaten><Inhaber><JurPerson>
+          <Firmenname>Example GmbH</Firmenname><FBNummer>123456a</FBNummer>
+          </JurPerson></Inhaber></InhaberDaten>
+        </Gewerbe></GetGewerbeV2Result>""")
+
     monkeypatch.setattr("partner_check_service.check_vat_number", vies)
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_csv)
     monkeypatch.setenv("HFU_CALLER_UID", "ATU12345677")
     monkeypatch.setattr("hfu.fetch_hfu_response", hfu_response)
+    if configure_gisa:
+        monkeypatch.setenv("GISA_API_KEY", "example-test-key")
+        monkeypatch.setattr("gisa.httpx.AsyncClient", lambda **_: nullcontext())
+        monkeypatch.setattr("gisa._call_gisa", gisa_response)
+    else:
+        monkeypatch.delenv("GISA_API_KEY", raising=False)
     response = client.post("/checks", json=FULL_REQUEST, headers=token_headers)
 
     assert response.status_code == 200
@@ -217,7 +235,16 @@ def test_authenticated_route_checks_vies_bmf_and_hfu_and_accounts_for_unconnecte
     assert bmf["finding"] == "confirmed_match"
     assert bmf["details"]["dataset_retrieved_at"]
     assert result["sources"][2]["finding"] == "listed"
-    assert [entry["error"]["code"] for entry in result["sources"][3:]] == ["adapter_not_configured"] * 2
+    assert result["sources"][3]["error"]["code"] == "adapter_not_configured"
+    gisa = result["sources"][4]
+    if configure_gisa:
+        assert gisa["finding"] == "unknown"
+        assert gisa["details"]["licences"][0]["company_name"] == "Example GmbH"
+    else:
+        assert gisa["error"]["code"] == "api_key_not_configured"
+    saved = client.get(f"/checks/{result['id']}", headers=token_headers)
+    assert saved.status_code == 200
+    assert saved.json()["sources"][4] == gisa
 
 
 def test_openapi_documents_request_examples_and_bearer_authentication(client):
