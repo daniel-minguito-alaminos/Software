@@ -135,10 +135,19 @@ def summarize_source_results(sources: list[PartnerSourceResult]) -> tuple[CheckC
     return completion, "no_findings" if completion == "complete" else "inconclusive"
 
 
-class MultiSourceCheckResult(BaseModel):
+class CombinedCheckSummary(BaseModel):
     id: UUID = Field(description="Unique identifier of the combined partner check.")
     completion: CheckCompletion
     overall_result: CheckOutcome
+
+
+class SavedMultiSourceCheckResult(CombinedCheckSummary):
+    inputs: dict[str, str | None] = Field(description="Identifiers as submitted with the original request.")
+    checked_at: AwareDatetime = Field(description="When the combined check completed.")
+    sources: list[PartnerSourceResult]
+
+
+class MultiSourceCheckResult(CombinedCheckSummary):
     sources: list[PartnerSourceResult] = Field(min_length=5, max_length=5)
 
     @model_validator(mode="after")

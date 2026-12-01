@@ -40,3 +40,24 @@ The request uses the Austrian calendar date in `stichtag`. The operation wrapper
 The result is `listed` if either ÖGK membership flag is `J` and `not_listed` if both are explicitly `N`. A request without an Austrian partner UID gives `missing_input` for HFU. Malformed supplied identifiers are rejected by the existing request validation. Missing caller configuration, provider errors, timeouts and unverifiable responses give `unavailable`. The API returns the partner UID, reference date, membership flags and the UTC lookup time. The v3 response has no provider timestamp field. The manual check shows HFU in the result and in saved check details.
 
 The [official ÖGK test endpoint](https://www.sozialversicherung.at/agh-ws-tt/DienstgeberAbfrageWS_3_0) accepted the published caller UID `ATU12345678` and reference date `2014-07-01`. Both lookups returned HTTP 200. The partner UID `ATU12345675` returned employer `N` and sole proprietor `J`, and `ATU12345678` returned `N` for both flags. The live production lookup requires the authorised caller UID, and these test identifiers are for the ÖGK test endpoint.
+
+## Saved multi-source checks (BIZ-52)
+
+`POST /checks` saves the original inputs, overall outcome and every source result in one transaction. That includes findings, lookup timestamps, structured errors and evidence for partial checks. Its response still supplies the check UUID and results. Use the same organisation bearer token with `GET /checks/{check_id}` to read the stored record, including the original inputs and the combined completion time. Retrieval performs no source lookups. A missing or invalid token receives `401`. Unknown UUIDs and checks belonging to another organisation receive `404`.
+
+The migration adds `combined_partner_checks` and `combined_partner_check_sources`. Each check belongs to an organisation. Deleting a combined check also deletes its source rows and their evidence through the foreign key's `ON DELETE CASCADE`. Existing manual checks continue to use their integer IDs in `GET /partner-checks/{check_id}` and remain available in the manual check history.
+
+From the `backend` directory, point `DATABASE_URL` at a test PostgreSQL database and run:
+
+```text
+python -m alembic current
+python -m alembic upgrade head
+```
+
+Revision `0004_combined_partner_checks` follows `c41e7e4ac528`. The migration verification test uses an isolated schema and a database account with permission to create it. Set `BIZ52_TEST_DATABASE_URL` to a test PostgreSQL connection URL, then run:
+
+```text
+python -m pytest tests/test_saved_combined_checks.py -q
+```
+
+The PostgreSQL test upgrades from the previous revision with a VIES record already present, repeats the upgrade, saves and reloads a result with five simulated sources, verifies cascading deletion and rolls back before reapplying the migration. To roll back the application, switch to the previous backend revision. If the schema must also be rolled back, back up the database first and run `python -m alembic downgrade c41e7e4ac528`. The schema downgrade drops the two new tables and their saved combined results. Restore the backup to recover those records.

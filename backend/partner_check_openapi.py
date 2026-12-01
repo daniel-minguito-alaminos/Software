@@ -107,7 +107,8 @@ def add_partner_check_contract(schema: dict) -> dict:
 
     description = [
         "## Combined partner check contract (BIZ-45)",
-        "`POST /checks` runs the combined check with an organisation API token and returns its UUID and results. "
+        "`POST /checks` runs and saves the combined check with an organisation API token. "
+        "`GET /checks/{check_id}` returns the saved result for the same organisation. "
         "The examples below use sample data. `POST /checks/vat` is the VAT-only endpoint.",
         "| Source | Input used for lookup |\n| --- | --- |\n"
         "| VIES | `vat_number` with a country prefix |\n"

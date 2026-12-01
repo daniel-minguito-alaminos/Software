@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import DateTime, UniqueConstraint
+from pydantic import JsonValue
+from sqlalchemy import DateTime, Index, UniqueConstraint
 from sqlmodel import JSON, Field, SQLModel
 
 
@@ -81,3 +82,32 @@ class PartnerCheck(SQLModel, table=True):
         sa_type=DateTime(timezone=True),
     )
     sources: list[dict] = Field(sa_type=JSON)
+
+
+class CombinedPartnerCheck(SQLModel, table=True):
+    __tablename__ = "combined_partner_checks"
+    __table_args__ = (
+        Index("ix_combined_partner_checks_org_checked_at", "organization_id", "checked_at"),
+    )
+
+    id: UUID = Field(primary_key=True)
+    organization_id: int = Field(foreign_key="organizations.id")
+    checked_at: datetime = Field(default_factory=_utc_now, sa_type=DateTime(timezone=True))
+    inputs: dict[str, str | None] = Field(sa_type=JSON)
+    completion: str = Field(max_length=16)
+    overall_result: str = Field(max_length=32)
+
+
+class CombinedPartnerCheckSource(SQLModel, table=True):
+    __tablename__ = "combined_partner_check_sources"
+
+    check_id: UUID = Field(
+        primary_key=True, foreign_key="combined_partner_checks.id", ondelete="CASCADE",
+    )
+    source: str = Field(primary_key=True, max_length=32)
+    position: int
+    status: str = Field(max_length=32)
+    finding: str | None = Field(default=None, max_length=32)
+    checked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    error: dict[str, str] | None = Field(default=None, sa_type=JSON)
+    details: dict[str, JsonValue] | None = Field(default=None, sa_type=JSON)
