@@ -112,6 +112,10 @@ async function submit() {
         </p>
       </form>
 
+      <p v-if="!register" class="switch">
+        <RouterLink to="/forgot-password">Forgot password?</RouterLink>
+      </p>
+
       <p class="switch">
         {{ register ? 'Already have an account?' : 'New to BizPartnerCheck?' }}
         <RouterLink :to="register ? '/login' : '/register'">

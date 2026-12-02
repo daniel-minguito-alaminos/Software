@@ -4,6 +4,7 @@ import AccountView from '../views/AccountView.vue'
 import AppView from '../views/AppView.vue'
 import { loadSession } from '../auth/session'
 import SetPasswordView from '../views/SetPasswordView.vue'
+import ForgotPasswordView from '../views/ForgotPasswordView.vue'
 import CheckHistoryView from '../views/CheckHistoryView.vue'
 import CheckDetailsView from '../views/CheckDetailsView.vue'
 
@@ -15,6 +16,8 @@ const router = createRouter({
     { path: '/login', component: AccountView, meta: { guestOnly: true } },
     { path: '/register', component: AccountView, props: { register: true } },
     { path: '/set-password', component: SetPasswordView },
+    { path: '/forgot-password', component: ForgotPasswordView },
+    { path: '/reset-password', name: 'reset-password', component: SetPasswordView, props: { recovery: true } },
     { path: '/app', component: AppView, meta: { requiresAuth: true } },
     { path: '/app/checks', name: 'check-history', component: CheckHistoryView, meta: { requiresAuth: true },},
     { path: '/app/checks/:id', name: 'check-details', component: CheckDetailsView, meta: { requiresAuth: true }, },
