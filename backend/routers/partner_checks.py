@@ -1,9 +1,9 @@
 import asyncio
 import re
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlmodel import Session, select
 
@@ -16,6 +16,8 @@ from hfu import HfuCheckDetails, check_hfu
 from models import PartnerCheck, User
 from partner_check_contract import (
     AUSTRIAN_VAT_NUMBER_PATTERN,
+    REVIEW_FINDINGS,
+    IDENTITY_REVIEW_ERRORS,
     PartnerCheckInput,
     PartnerSourceError,
     PartnerSourceResult,
@@ -57,7 +59,49 @@ class PartnerCheckResult(BaseModel):
     checked_at: datetime
     sources: list[SourceResult]
 
+class HistoryUser(BaseModel):
+    id: int
+    name: str
+def get_company_name(sources: list[dict]) -> str | None:
+    for source in sources:
+        if source.get("name") == "Firmenbuch":
+            details = source.get("firmenbuch_details") or {}
+            company = details.get("company") or {}
+            return company.get("company_name")
 
+    return None
+
+def get_overall_result(sources: list[dict]) -> str:
+    # Check whether all five sources were successfully checked
+    all_checked = (
+        len(sources) == 5
+        and all(source.get("status") == "checked" for source in sources)
+    )
+    for source in sources:
+        finding = source.get("finding")
+        if source.get("name") == "VIES":
+            if source.get("status") == "checked":
+                if source.get("valid") is False:
+                    return "review_required"
+                if source.get("valid") is None:
+                    all_checked = False
+        if finding in REVIEW_FINDINGS:
+            return "review_required"
+        error = source.get("error")
+        if isinstance(error, dict):
+            if error.get("code") in IDENTITY_REVIEW_ERRORS:
+                return "review_required"
+        if (
+            source.get("status") == "checked"
+            and source.get("name") != "VIES"
+            and finding is None
+        ):
+            all_checked = False
+
+    if all_checked:
+        return "no_findings"
+
+    return "inconclusive"
 def require_organization(user: User) -> int:
     if user.organization_id is None:
         raise HTTPException(
@@ -157,18 +201,93 @@ async def check_partner(
 
 
 @router.get(
+    "/partner-checks/users",
+    response_model=list[HistoryUser],
+)
+def list_history_users(
+    current_user: CurrentUser,
+    session: SessionDep,
+):
+    organization_id = require_organization(current_user)
+    statement = (
+        select(User)
+        .where(User.organization_id == organization_id)
+        .order_by(User.first_name, User.last_name, User.id)
+    )
+
+    users = session.exec(statement).all()
+    return [
+        HistoryUser(
+            id=user.id,
+            name=(
+                f"{user.first_name or ''} {user.last_name or ''}".strip()
+                or user.email
+            ),
+        )
+        for user in users
+    ]
+@router.get(
     "/partner-checks",
     response_model=list[PartnerCheckResult],
     response_model_exclude_none=True,
 )
-def list_partner_checks(current_user: CurrentUser, session: SessionDep):
+def list_partner_checks(
+    current_user: CurrentUser,
+    session: SessionDep,
+    search: str | None = Query(default=None, max_length=100),
+    date_from: date | None = None,
+    date_to: date | None = None,
+    initiated_by_user_id: int | None = Query(default=None, gt=0),
+    overall_result: Literal[
+        "no_findings", "review_required", "inconclusive"
+    ] | None = None,
+):
     organization_id = require_organization(current_user)
-    statement = (
-        select(PartnerCheck)
-        .where(PartnerCheck.organization_id == organization_id)
-        .order_by(PartnerCheck.checked_at.desc(), PartnerCheck.id.desc())
+    statement = select(PartnerCheck).where(
+        PartnerCheck.organization_id == organization_id
     )
-    return session.exec(statement).all()
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(
+            status_code=422,
+            detail="Start date cannot be after end date.",
+        )
+    if date_from:
+        start = datetime.combine(date_from, time.min)
+        statement = statement.where(
+            PartnerCheck.checked_at >= start
+        )
+    if date_to:
+        end = datetime.combine(date_to + timedelta(days=1), time.min)
+        statement = statement.where(
+            PartnerCheck.checked_at < end
+        )
+    if initiated_by_user_id is not None:
+        statement = statement.where(
+            PartnerCheck.initiated_by_user_id == initiated_by_user_id
+        )
+    statement = statement.order_by(
+        PartnerCheck.checked_at.desc(),
+        PartnerCheck.id.desc(),
+    )
+
+    checks = session.exec(statement).all()
+    if search and search.strip():
+        search_text = search.strip().casefold()
+
+        checks = [
+            check for check in checks
+            if search_text in check.identifier.casefold()
+            or search_text in (
+                get_company_name(check.sources) or ""
+            ).casefold()
+        ]
+    if overall_result is not None:
+        checks = [
+            check for check in checks
+            if get_overall_result(check.sources) == overall_result
+        ]
+
+    return checks
 
 
 @router.get(
