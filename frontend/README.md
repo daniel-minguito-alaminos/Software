@@ -10,5 +10,24 @@ Use the Node.js version specified in package.json. From this folder in Windows P
 Open the Local URL shown in the terminal. Run npm.cmd run build to produce dist/.
 Configure the host to serve index.html for client-side routes such as /login and /register.
 
-The forms are UI previews. They validate required inputs and send no requests.
-Registration collects details for email verification before password setup.
+## Password reset (BIZ-44)
+
+The **Forgot password?** link on `/login` sends a request to Supabase Auth.
+The email link opens `/reset-password`, where the user sets a new password.
+This flow uses the Supabase accounts created through registration.
+
+- Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in `frontend/.env.local`
+  for development and in the environment that builds the deployed frontend.
+- In Supabase, open **Authentication → URL Configuration** and allow the exact
+  reset page URLs for the environments you use. For the default local Vite port
+  use `http://localhost:5173/reset-password`. For Azure use
+  `https://bizpartnercheck-imc.spaincentral.cloudapp.azure.com/reset-password`.
+  Keep the existing invitation redirect in the list too.
+- The Supabase **Reset password** email template should link to `{{ .ConfirmationURL }}`.
+  The deployed frontend must serve `index.html` for a direct visit to `/reset-password`.
+
+To verify with a registered test account, request a link while signed out, set a
+new password, then try logging in with the old and new passwords. Open the same
+email link again and check that the page offers to request a new link. Repeat with
+an expired link and an unregistered email address. Use an inbox that can receive
+email from your Supabase project's mail configuration.
