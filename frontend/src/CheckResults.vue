@@ -30,6 +30,8 @@ const errorLabels = {
   adapter_not_configured: 'lookupNotConfigured',
   api_key_not_configured: 'lookupNotConfigured',
   caller_uid_not_configured: 'lookupNotConfigured',
+  dataset_missing: 'bmfDatasetMissing',
+  invalid_dataset: 'bmfDatasetInvalid',
   identity_mismatch: 'lookupIdentityMismatch',
   ambiguous_identity: 'lookupIdentityMismatch',
   unverified_identity: 'lookupIdentityMismatch',
@@ -79,9 +81,13 @@ function explanation(source) {
           {{ sourceNameLabel(source.name) }}
           <span class="status" :class="source.status">{{ t(sourceStatusLabels[source.status]) }}</span>
           <span v-if="needsReview(source)" class="status review">{{ t('reviewRequired') }}</span>
+          <span v-if="source.details?.dataset_stale" class="status review">{{ t('bmfDatasetStale') }}</span>
         </dt>
         <dd>{{ explanation(source) }}</dd>
         <dd v-if="source.checked_at">{{ t('sourceRetrievedOn', { date: formatDate(source.checked_at) }) }}</dd>
+        <dd v-if="source.details?.dataset_imported_at">
+          {{ t('bmfDatasetImportedOn', { date: formatDate(source.details.dataset_imported_at) }) }}
+        </dd>
         <dd v-if="source.firmenbuch_details?.company">
           <FirmenbuchCompany :company="source.firmenbuch_details.company" />
         </dd>

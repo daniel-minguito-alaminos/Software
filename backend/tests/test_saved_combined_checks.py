@@ -17,6 +17,8 @@ from sqlmodel import Session, create_engine, select
 
 import database
 from auth_session import SESSION_COOKIE_NAME, create_access_token
+from bmf import parse_bmf_csv
+from bmf_refresh import last_import_at, save_dataset
 from main import app
 from models import ApiToken, CombinedPartnerCheck, CombinedPartnerCheckSource, Organization, User
 from partner_check_contract import PartnerSourceResult
@@ -152,6 +154,13 @@ def test_postgres_upgrade_reads_legacy_and_combined_checks_and_rolls_back(migrat
 
     command.upgrade(config, "head")
     command.upgrade(config, "head")
+    imported_at = datetime.now(timezone.utc)
+    records = parse_bmf_csv(
+        b"Name~Firmenbuch-Nr~UID-Nr.\nExample GmbH~123456a~ATU12345678\nStand: 30.11.2026 20:25:02\n"
+    )
+    save_dataset(engine, records, imported_at)
+    save_dataset(engine, records, imported_at - timedelta(minutes=1))
+    assert last_import_at(engine) == imported_at
     monkeypatch.setattr(
         "routers.combined_checks.SOURCE_ADAPTERS",
         {source: adapter(source, finding) for source, finding in FINDINGS.items()},

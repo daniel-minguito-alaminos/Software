@@ -98,3 +98,11 @@ Opening the recent result reads the stored evidence and revalidates the match ag
 The browser and REST API run eligible VIES, BMF, HFU, Firmenbuch and GISA adapters through the same orchestration and outcome rules. Every source remains visible. Missing identifiers skip only the affected sources. Failed or timed-out lookups retain an unavailable status and reason without discarding other results. The check is complete only when all five sources return checked results. Adverse or identity-review findings take precedence for the overall result. Otherwise incomplete results are inconclusive, and complete results without findings show no findings.
 
 The browser retains its existing integer check IDs. Both browser and API checks persist their original results and summaries. Older browser records have no recorded summary and continue to reopen with their original source details. Apply Alembic revision `0007_manual_check_summary` for the new manual summary columns.
+
+### BIZ-70 official BMF list refresh
+
+After applying Alembic revision `0008_bmf_dataset`, FastAPI checks for a due import at startup and refreshes the [official BMF CSV](https://www.bmf.gv.at/themen/betrugsbekaempfung/liste-scheinunternehmen.html) every 24 hours while running. A failed attempt is retried after one hour. Each import validates the entire export before replacing the previous copy in one PostgreSQL transaction. Only normalized matching fields and publication dates are stored. If the download or validation fails, the previous data and its original import timestamp remain in use.
+
+WebApp and REST checks read the same stored dataset. They record the lookup time separately from `details.dataset_imported_at`. The WebApp labels results made using data older than 24 hours, and the API records this in `details.dataset_stale`. Saved results keep the freshness and timestamp recorded when the check ran. If a usable copy is unavailable, the BMF result is unavailable and eligible lookups at the other registries still run.
+
+For an immediate import into the configured test database, run `python -m scripts.refresh_bmf_dataset` from the backend folder. Set `BMF_AUTO_REFRESH=false` in a disposable test environment to try the no-copy scenario manually. The scheduled importer is enabled by default and requires no separate Azure service.

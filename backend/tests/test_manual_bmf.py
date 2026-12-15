@@ -1,9 +1,11 @@
+import asyncio
 from datetime import date, datetime, timezone
 
 import httpx
 import pytest
 
 from auth_session import get_current_user
+from bmf_refresh import refresh_dataset
 from main import app
 from models import Organization, PartnerCheck, User
 from partner_check_contract import PartnerSourceResult
@@ -35,7 +37,7 @@ def substitute_vies(monkeypatch):
     monkeypatch.delenv("HFU_CALLER_UID", raising=False)
 
 
-def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatch):
+def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, session, monkeypatch):
     async def fetch():
         return (
             f"Name~Firmenbuch-Nr~UID-Nr.\nExample GmbH~123456a~{VAT_NUMBER}\n"
@@ -43,6 +45,7 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
         ).encode()
 
     monkeypatch.setattr("bmf.fetch_bmf_csv", fetch)
+    assert asyncio.run(refresh_dataset(session.get_bind()))
     response = signed_in_client.post("/partner-check", json={"identifier": VAT_NUMBER})
 
     assert response.status_code == 200
@@ -59,6 +62,8 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
     assert bmf["status"] == "checked"
     assert bmf["finding"] == "confirmed_match"
     assert bmf["checked_at"]
+    assert bmf["details"]["dataset_imported_at"]
+    assert bmf["details"]["dataset_stale"] is False
     saved = signed_in_client.get(f"/partner-checks/{result['id']}")
     assert saved.status_code == 200
     assert saved.json()["sources"][1] == bmf
@@ -66,7 +71,7 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
 
 def test_bmf_failure_does_not_remove_vies_from_manual_check(signed_in_client, monkeypatch):
     async def fetch():
-        raise httpx.ConnectError("BMF unavailable")
+        pytest.fail("Checks must use only the stored BMF dataset")
 
     monkeypatch.setattr("bmf.fetch_bmf_csv", fetch)
     response = signed_in_client.post("/partner-check", json={"identifier": VAT_NUMBER})
@@ -74,6 +79,7 @@ def test_bmf_failure_does_not_remove_vies_from_manual_check(signed_in_client, mo
     assert response.status_code == 200
     assert response.json()["sources"][0]["valid"] is True
     assert response.json()["sources"][1]["status"] == "unavailable"
+    assert response.json()["sources"][1]["error"]["code"] == "dataset_missing"
     hfu = response.json()["sources"][2]
     assert hfu["status"] == "unavailable"
     assert "hfu_details" not in hfu
@@ -97,9 +103,6 @@ def test_saved_checks_without_a_bmf_finding_are_still_readable(signed_in_client,
 
 
 def test_manual_check_shows_hfu_and_preserves_the_result_in_history(signed_in_client, monkeypatch):
-    async def bmf_unavailable():
-        raise httpx.ConnectError("BMF unavailable")
-
     async def hfu_response(_payload, **_kwargs):
         return b"""<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
           <soap:Body><h:dienstgeberAbfragenResponse xmlns:h="http://AGHExternWS_3_0.extern_3_0.ws.agh.noegkk.sozvers.at/">
@@ -110,7 +113,6 @@ def test_manual_check_shows_hfu_and_preserves_the_result_in_history(signed_in_cl
             <hfuListeEpuJN>J</hfuListeEpuJN></auftragnehmerRS>
           </h:dienstgeberAbfragenResponse></soap:Body></soap:Envelope>"""
 
-    monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_unavailable)
     monkeypatch.setenv("HFU_CALLER_UID", "ATU12345677")
     monkeypatch.setattr("hfu.fetch_hfu_response", hfu_response)
     response = signed_in_client.post("/partner-check", json={"identifier": VAT_NUMBER})
@@ -140,9 +142,6 @@ def test_manual_check_by_firmenbuch_number_saves_registration_and_licences(
         assert number == "34160k"
         return httpx.Response(200, text=firmenbuch_extract)
 
-    async def bmf_unavailable():
-        raise httpx.ConnectError("BMF unavailable")
-
     async def gisa_lookup(request):
         assert request.firmenbuch_number == "34160k"
         assert request.vat_number is None
@@ -158,7 +157,6 @@ def test_manual_check_by_firmenbuch_number_saves_registration_and_licences(
             }]},
         )
 
-    monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_unavailable)
     monkeypatch.setitem(SOURCE_ADAPTERS, "GISA", gisa_lookup)
     monkeypatch.setenv("FIRMENBUCH_API_KEY", "local-test-key")
     monkeypatch.setattr("firmenbuch._fetch_extract", fb_response)

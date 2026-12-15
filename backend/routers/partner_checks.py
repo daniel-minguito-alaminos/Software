@@ -27,7 +27,7 @@ from partner_check_contract import (
     summarize_source_results,
     normalize_vat_number,
 )
-from partner_check_service import SOURCE_ADAPTERS, collect_source_results, get_source_timeouts
+from partner_check_service import SOURCE_ADAPTERS, bind_bmf_dataset, collect_source_results, get_source_timeouts
 from permissions import require_org_permission
 from routers.combined_checks import read_saved_combined_check
 from routers.housekeeping import delete_checks
@@ -194,7 +194,9 @@ async def check_partner(
     organization_id = require_org_permission(current_user, "run_checks")
     request = parse_check_inputs(body)
     identifier = request.vat_number
-    sources = await collect_source_results(request, SOURCE_ADAPTERS, get_source_timeouts())
+    sources = await collect_source_results(
+        request, bind_bmf_dataset(session, SOURCE_ADAPTERS), get_source_timeouts(),
+    )
     completion, overall_result = summarize_source_results(sources)
 
     check = PartnerCheck(

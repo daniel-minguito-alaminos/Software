@@ -11,6 +11,7 @@ os.environ["DATABASE_URL"] = "postgresql://test:test@localhost:1/not-used-in-tes
 os.environ["JWT_SECRET_KEY"] = "test-secret-key-that-is-at-least-32-characters"
 os.environ["JWT_EXPIRE_MINUTES"] = "60"
 os.environ["SESSION_COOKIE_SECURE"] = "false"
+os.environ["BMF_AUTO_REFRESH"] = "false"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

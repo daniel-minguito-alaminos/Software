@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import DateTime, Index, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, Index, UniqueConstraint
 from sqlmodel import JSON, Field, SQLModel
 
 
@@ -116,3 +116,13 @@ class CombinedPartnerCheckSource(SQLModel, table=True):
     checked_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     error: dict[str, str] | None = Field(default=None, sa_type=JSON)
     details: dict[str, JsonValue] | None = Field(default=None, sa_type=JSON)
+
+
+
+class BmfDataset(SQLModel, table=True):
+    __tablename__ = "bmf_dataset"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_bmf_dataset_singleton"),)
+
+    id: int = Field(default=1, primary_key=True)
+    imported_at: datetime = Field(sa_type=DateTime(timezone=True))
+    records: list[dict] = Field(sa_type=JSON)

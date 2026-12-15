@@ -9,6 +9,7 @@ import httpx
 import pytest
 from fastapi import HTTPException
 
+from bmf_refresh import refresh_dataset
 from models import ApiToken, Organization, User
 from partner_check_contract import PartnerCheckInput, PartnerSourceResult
 from partner_check_service import get_source_timeouts, run_combined_check
@@ -185,7 +186,7 @@ def test_invalid_input_returns_422_before_any_lookup(client, token_headers, monk
 
 @pytest.mark.parametrize("configure_gisa", [False, True])
 def test_authenticated_route_checks_configured_sources_and_saves_findings(
-    client, token_headers, monkeypatch, configure_gisa, firmenbuch_extract,
+    client, session, token_headers, monkeypatch, configure_gisa, firmenbuch_extract,
 ):
     async def vies(vat_number):
         assert vat_number == FULL_REQUEST["vat_number"]
@@ -220,6 +221,7 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
 
     monkeypatch.setattr("partner_check_service.check_vat_number", vies)
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_csv)
+    assert asyncio.run(refresh_dataset(session.get_bind()))
     monkeypatch.setenv("HFU_CALLER_UID", "ATU12345677")
     monkeypatch.setattr("hfu.fetch_hfu_response", hfu_response)
     monkeypatch.setenv("FIRMENBUCH_API_KEY", "local-test-key")
@@ -240,7 +242,8 @@ def test_authenticated_route_checks_configured_sources_and_saves_findings(
     assert result["sources"][0]["finding"] == "valid"
     bmf = result["sources"][1]
     assert bmf["finding"] == "confirmed_match"
-    assert bmf["details"]["dataset_retrieved_at"]
+    assert bmf["details"]["dataset_imported_at"]
+    assert bmf["details"]["dataset_stale"] is False
     assert result["sources"][2]["finding"] == "listed"
     firmenbuch = result["sources"][3]
     assert firmenbuch["finding"] == "found"

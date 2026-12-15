@@ -26,6 +26,10 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    bmfDatasetMissing: 'No validated BMF list has been imported yet.',
+    bmfDatasetInvalid: 'The stored BMF list could not be used.',
+    bmfDatasetStale: 'List older than 24 hours',
+    bmfDatasetImportedOn: 'BMF list imported: {date}',
     sourceChecked: "Checked",
     sourceMissingInput: "Missing input",
     incompleteCheck: "Incomplete",
@@ -293,6 +297,10 @@ const translations = {
   },
 
   de: {
+    bmfDatasetMissing: 'Es wurde noch keine validierte BMF-Liste importiert.',
+    bmfDatasetInvalid: 'Die gespeicherte BMF-Liste konnte nicht verwendet werden.',
+    bmfDatasetStale: 'Liste älter als 24 Stunden',
+    bmfDatasetImportedOn: 'Import der BMF-Liste: {date}',
     sourceChecked: "Geprüft",
     sourceMissingInput: "Eingabe fehlt",
     incompleteCheck: "Unvollständig",

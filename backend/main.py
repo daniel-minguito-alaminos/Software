@@ -1,4 +1,7 @@
+import asyncio
+import os
 import re
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
@@ -7,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from api_token_auth import ApiTokenOrganization
 from auth_session import CurrentUser
+from bmf_refresh import run_bmf_refresh
 from database import engine
 from partner_check_contract import VAT_NUMBER_PATTERN, normalize_vat_number
 from partner_check_openapi import add_partner_check_contract
@@ -14,7 +18,21 @@ from permissions import require_org_permission
 from routers import api_tokens, auth, combined_checks, housekeeping, members, partner_checks
 from vies import check_vat_number
 
-app = FastAPI(title="BizPartnerCheck API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = None
+    if os.getenv("BMF_AUTO_REFRESH", "true").lower() == "true":
+        task = asyncio.create_task(run_bmf_refresh(engine))
+    try:
+        yield
+    finally:
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+
+app = FastAPI(title="BizPartnerCheck API", lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(members.router)
 app.include_router(api_tokens.router)

@@ -8,11 +8,13 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from pydantic import JsonValue
+from sqlmodel import Session
 
-from bmf import check_bmf
+from bmf import BMF_DATASET_ID, check_bmf
 from firmenbuch import check_firmenbuch
 from gisa import check_gisa
 from hfu import check_hfu
+from models import BmfDataset
 from partner_check_contract import (
     MultiSourceCheckResult,
     PartnerCheckInput,
@@ -65,6 +67,19 @@ SOURCE_ADAPTERS: dict[SourceName, SourceAdapter] = {
     "Firmenbuch": check_firmenbuch,
     "GISA": check_gisa,
 }
+
+
+
+def bind_bmf_dataset(
+    session: Session, adapters: Mapping[SourceName, SourceAdapter],
+) -> Mapping[SourceName, SourceAdapter]:
+    if adapters.get("BMF") is not check_bmf:
+        return adapters
+
+    async def check_with_snapshot(request: PartnerCheckInput) -> PartnerSourceResult:
+        return await check_bmf(request, session.get(BmfDataset, BMF_DATASET_ID))
+
+    return {**adapters, "BMF": check_with_snapshot}
 
 
 def unavailable_source(

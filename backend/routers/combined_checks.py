@@ -17,7 +17,7 @@ from partner_check_contract import (
     SavedMultiSourceCheckResult,
 )
 from partner_check_openapi import OPENAPI_RESPONSE_EXAMPLES, REQUEST_EXAMPLES
-from partner_check_service import SOURCE_ADAPTERS, get_source_timeouts, run_combined_check
+from partner_check_service import SOURCE_ADAPTERS, bind_bmf_dataset, get_source_timeouts, run_combined_check
 from permissions import require_org_permission
 from routers.housekeeping import delete_checks
 
@@ -39,28 +39,28 @@ def _save_combined_check(
     inputs: dict[str, str | None],
     result: MultiSourceCheckResult,
 ) -> None:
-    with session.begin():
-        session.add(CombinedPartnerCheck(
-            id=result.id,
-            organization_id=organization_id,
-            inputs=inputs,
-            completion=result.completion,
-            overall_result=result.overall_result,
-        ))
-        session.flush()
-        session.add_all([
-            CombinedPartnerCheckSource(
-                check_id=result.id,
-                source=source.source,
-                position=position,
-                status=source.status,
-                finding=source.finding,
-                checked_at=as_utc(source.checked_at) if source.checked_at is not None else None,
-                error=source.error.model_dump() if source.error else None,
-                details=source.details,
-            )
-            for position, source in enumerate(result.sources)
-        ])
+    session.add(CombinedPartnerCheck(
+        id=result.id,
+        organization_id=organization_id,
+        inputs=inputs,
+        completion=result.completion,
+        overall_result=result.overall_result,
+    ))
+    session.flush()
+    session.add_all([
+        CombinedPartnerCheckSource(
+            check_id=result.id,
+            source=source.source,
+            position=position,
+            status=source.status,
+            finding=source.finding,
+            checked_at=as_utc(source.checked_at) if source.checked_at is not None else None,
+            error=source.error.model_dump() if source.error else None,
+            details=source.details,
+        )
+        for position, source in enumerate(result.sources)
+    ])
+    session.commit()
 
 
 @router.post(
@@ -76,7 +76,9 @@ async def create_combined_check(
 ):
     """Run the available checks and save their results for the authenticated organisation."""
     original_inputs = await request.json()
-    result = await run_combined_check(body, SOURCE_ADAPTERS, get_source_timeouts())
+    result = await run_combined_check(
+        body, bind_bmf_dataset(session, SOURCE_ADAPTERS), get_source_timeouts(),
+    )
     await run_in_threadpool(_save_combined_check, session, organization_id, original_inputs, result)
     return result
 
