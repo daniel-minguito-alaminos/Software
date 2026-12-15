@@ -46,7 +46,7 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
 
     assert response.status_code == 200
     result = response.json()
-    assert result["sources"][0] == {"name": "VIES", "status": "checked", "valid": True}
+    assert result["sources"][0] == {"name": "VIES", "status": "checked", "valid": True, "checked_at": result["sources"][0]["checked_at"]}
     assert result["sources"][-1]["status"] == "missing_input"
     bmf = result["sources"][1]
     assert bmf["name"] == "BMF Fake Company List"

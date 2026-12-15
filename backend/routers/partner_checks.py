@@ -44,6 +44,7 @@ class SourceResult(BaseModel):
         "active", "inactive", "no_record", "ambiguous_match", "unknown", "found",
     ] | None = None
     checked_at: datetime | None = None
+    reference_data_retrieved_at: datetime | None = None
     hfu_details: HfuCheckDetails | None = None
     firmenbuch_details: FirmenbuchDetails | None = None
     gisa_licences: list[GisaLicence] | None = None
@@ -114,13 +115,14 @@ def require_organization(user: User) -> int:
 async def check_manual_vies(identifier: str | None) -> SourceResult:
     if identifier is None:
         return SourceResult(name="VIES", status="missing_input")
+    attempted_at = datetime.now(timezone.utc)
     try:
         valid = await check_vat_number(identifier)
     except HTTPException as exc:
         if exc.status_code != 503:
             raise
-        return SourceResult(name="VIES", status="unavailable")
-    return SourceResult(name="VIES", status="checked", valid=valid)
+        return SourceResult(name="VIES", status="unavailable", checked_at=attempted_at)
+    return SourceResult(name="VIES", status="checked", valid=valid, checked_at=attempted_at)
 
 
 def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult:
@@ -133,6 +135,7 @@ def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult
         status=result.status,
         finding=result.finding,
         checked_at=result.checked_at,
+        reference_data_retrieved_at=details.get("dataset_retrieved_at"),
         hfu_details=hfu_details,
         firmenbuch_details=(
             details if result.source == "Firmenbuch" and "lookup_identifier" in details else None
