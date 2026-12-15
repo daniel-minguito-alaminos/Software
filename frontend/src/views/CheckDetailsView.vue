@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import FirmenbuchCompany from '../FirmenbuchCompany.vue'
 import GisaLicences from '../GisaLicences.vue'
+import SourceTimestamps, { formatDateTime } from '../SourceTimestamps.vue'
 import { request } from '../api/auth'
 import { sourceFindingLabel } from '../source-findings'
 
@@ -52,7 +53,10 @@ onMounted(async () => {
       <h2>{{ check.identifier }}</h2>
       <p v-if="hfuDetails?.company_name">Company name (HFU) · {{ hfuDetails.company_name }}</p>
       <p v-if="hfuDetails?.company_address">Address (HFU) · {{ hfuDetails.company_address }}</p>
-      <p>Checked on {{ new Date(check.checked_at).toLocaleString() }}</p>
+      <p>
+        Checked on
+        <time :datetime="check.checked_at">{{ formatDateTime(check.checked_at) ?? 'Not available' }}</time>
+      </p>
       <dl>
         <div v-for="source in check.sources" :key="source.name">
           <dt>{{ source.name }}</dt>
@@ -63,9 +67,7 @@ onMounted(async () => {
           <dd v-if="source.gisa_licences?.length">
             <GisaLicences :licences="source.gisa_licences" />
           </dd>
-          <dd v-if="(source.name === 'HFU List' || source.name === 'Firmenbuch') && source.checked_at">
-            Checked on {{ new Date(source.checked_at).toLocaleString() }}
-          </dd>
+          <SourceTimestamps :source="source" />
           <template v-if="source.hfu_details">
             <dd>
               HFU reference date ·

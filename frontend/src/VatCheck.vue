@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import FirmenbuchCompany from './FirmenbuchCompany.vue'
 import GisaLicences from './GisaLicences.vue'
+import SourceTimestamps from './SourceTimestamps.vue'
 import { request } from './api/auth'
 import { sourceFindingLabel } from './source-findings'
 
@@ -124,9 +125,7 @@ async function checkPartner() {
           <dd v-if="source.gisa_licences?.length">
             <GisaLicences :licences="source.gisa_licences" />
           </dd>
-          <dd v-if="(source.name === 'HFU List' || source.name === 'Firmenbuch') && source.checked_at">
-            Checked on {{ new Date(source.checked_at).toLocaleString() }}
-          </dd>
+          <SourceTimestamps :source="source" />
         </div>
       </dl>
     </div>
