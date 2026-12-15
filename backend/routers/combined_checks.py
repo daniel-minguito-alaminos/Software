@@ -3,7 +3,6 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from sqlalchemy import delete
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
@@ -20,6 +19,7 @@ from partner_check_contract import (
 from partner_check_openapi import OPENAPI_RESPONSE_EXAMPLES, REQUEST_EXAMPLES
 from partner_check_service import SOURCE_ADAPTERS, get_source_timeouts, run_combined_check
 from permissions import require_org_permission
+from routers.housekeeping import delete_checks
 
 
 router = APIRouter(tags=["partner-checks"])
@@ -122,14 +122,4 @@ def get_combined_check(check_id: UUID, organization_id: ApiTokenOrganization, se
 @router.delete("/checks/{check_id}", status_code=204)
 def delete_combined_check(check_id: UUID, user: CurrentUser, session: SessionDep) -> None:
     organization_id = require_org_permission(user, "delete_checks")
-    statement = (
-        delete(CombinedPartnerCheck)
-        .where(
-            CombinedPartnerCheck.id == check_id,
-            CombinedPartnerCheck.organization_id == organization_id,
-        )
-        .returning(CombinedPartnerCheck.id)
-    )
-    if session.execute(statement).scalar_one_or_none() is None:
-        raise HTTPException(status_code=404, detail="Partner check not found.")
-    session.commit()
+    delete_checks(session, organization_id, manual_ids=set(), combined_ids={check_id})

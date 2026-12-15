@@ -82,3 +82,7 @@ The request uses the supplied `firmenbuch_number` and the current date in Austri
 For a live check, run the web form with Firmenbuch number `61689w` and verify the Firmenbuch row and the saved **Check details** for STRABAG AG. Test the API with `{"firmenbuch_number": "61689w"}` in an authenticated `POST /checks` and inspect the Firmenbuch source, then retrieve the same check by ID. The automated tests use simulated SOAP replies. Verify the provider's live no-record response before relying on that outcome in a deployment.
 
 See [role permissions and Super Admin provisioning](PERMISSIONS.md) for BIZ-17 and BIZ-43.
+
+### BIZ-42 saved check deletion
+
+Organization Admins can open **Check history → Manage saved checks**, select manual or API-created checks, and confirm a list containing the exact identifiers and check IDs. Each request removes up to 100 records. An ID outside the organization or an already missing check rejects the whole batch with HTTP 404. Source results on the manual row and source evidence linked to a combined check are deleted in the same transaction. The existing manual and combined deletion endpoints use the same deletion service.

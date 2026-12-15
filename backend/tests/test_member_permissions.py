@@ -177,3 +177,50 @@ def test_token_lifecycle_is_org_scoped(client, session, team):
     sign_in(client, team["org_admin"])
     assert client.post(f"/api-tokens/{token['id']}/revoke").status_code == 204
     assert client.get("/test/api-token", headers=headers).status_code == 401
+
+
+def test_housekeeping_lists_and_deletes_both_check_types(client, session, team):
+    admin = team["org_admin"]
+    own_id, other_id = team["own_check"].id, team["other_check"].id
+    check_id = uuid4()
+    session.add(CombinedPartnerCheck(
+        id=check_id, organization_id=admin.organization_id, inputs={"vat_number": "ATU12345678"},
+        completion="complete", overall_result="no_findings",
+    ))
+    session.flush()
+    session.add(CombinedPartnerCheckSource(
+        check_id=check_id, source="VIES", position=0, status="checked", finding="valid",
+        checked_at=datetime.now(timezone.utc), details={"evidence": "fixture"},
+    ))
+    session.commit()
+
+    sign_in(client, admin)
+    rows = client.get("/housekeeping/checks").json()
+    assert {(row["kind"], row["id"]) for row in rows} == {("manual", own_id), ("combined", str(check_id))}
+    assert client.post("/housekeeping/checks/delete", json={
+        "manual_ids": [own_id, other_id], "combined_ids": [str(check_id)],
+    }).status_code == 404
+    assert client.post("/housekeeping/checks/delete", json={
+        "manual_ids": [own_id], "combined_ids": [str(uuid4())],
+    }).status_code == 404
+    assert client.get(f"/partner-checks/{own_id}").status_code == 200
+    assert session.get(CombinedPartnerCheckSource, (check_id, "VIES")) is not None
+
+    assert client.post("/housekeeping/checks/delete", json={
+        "manual_ids": [own_id], "combined_ids": [str(check_id)],
+    }).status_code == 204
+    assert client.get("/housekeeping/checks").json() == []
+    assert client.get(f"/partner-checks/{own_id}").status_code == 404
+    assert session.get(CombinedPartnerCheck, check_id) is None
+    assert session.get(CombinedPartnerCheckSource, (check_id, "VIES")) is None
+    assert session.get(PartnerCheck, other_id) is not None
+
+
+@pytest.mark.parametrize("role, status", [
+    ("request_user", 403), ("review_user", 403), ("super_admin", 403), (None, 401),
+])
+def test_housekeeping_requires_organization_admin(client, team, role, status):
+    if role:
+        sign_in(client, team[role])
+    assert client.get("/housekeeping/checks").status_code == status
+    assert client.post("/housekeeping/checks/delete", json={"manual_ids": [team["own_check"].id]}).status_code == status

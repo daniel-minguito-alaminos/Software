@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
-from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
@@ -26,6 +25,7 @@ from partner_check_contract import (
 )
 from partner_check_service import get_source_timeouts, run_source
 from permissions import require_org_permission
+from routers.housekeeping import delete_checks
 from vies import check_vat_number
 
 router = APIRouter(tags=["partner-checks"])
@@ -313,14 +313,4 @@ def delete_partner_checks(
     body: DeletePartnerChecksRequest, current_user: CurrentUser, session: SessionDep,
 ) -> None:
     organization_id = require_org_permission(current_user, "delete_checks")
-    ids = set(body.ids)
-    statement = (
-        delete(PartnerCheck)
-        .where(PartnerCheck.organization_id == organization_id, PartnerCheck.id.in_(ids))
-        .returning(PartnerCheck.id)
-    )
-    deleted_ids = set(session.execute(statement).scalars())
-    if deleted_ids != ids:
-        session.rollback()
-        raise HTTPException(status_code=404, detail="Partner check not found.")
-    session.commit()
+    delete_checks(session, organization_id, manual_ids=set(body.ids), combined_ids=set())
