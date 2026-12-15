@@ -25,7 +25,9 @@ def test_verified_user_can_log_in(client, verified_user):
     response = login(client, verified_user.email)
 
     assert response.status_code == 200
-    assert response.json() == {"id": verified_user.id, "email": verified_user.email}
+    assert response.json() == {
+        "id": verified_user.id, "email": verified_user.email, "role": "request_user", "permissions": [],
+    }
     set_cookie = response.headers["set-cookie"].lower()
     assert set_cookie.startswith(f"{SESSION_COOKIE_NAME}=")
     assert "httponly" in set_cookie

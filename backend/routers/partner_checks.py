@@ -4,7 +4,8 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
+from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
@@ -24,6 +25,7 @@ from partner_check_contract import (
     normalize_vat_number,
 )
 from partner_check_service import get_source_timeouts, run_source
+from permissions import require_org_permission
 from vies import check_vat_number
 
 router = APIRouter(tags=["partner-checks"])
@@ -102,15 +104,6 @@ def get_overall_result(sources: list[dict]) -> str:
         return "no_findings"
 
     return "inconclusive"
-def require_organization(user: User) -> int:
-    if user.organization_id is None:
-        raise HTTPException(
-            status_code=403,
-            detail="Your account must be linked to an organization.",
-        )
-    return user.organization_id
-
-
 async def check_manual_vies(identifier: str | None) -> SourceResult:
     if identifier is None:
         return SourceResult(name="VIES", status="missing_input")
@@ -152,7 +145,7 @@ async def check_partner(
     current_user: CurrentUser,
     session: SessionDep,
 ):
-    organization_id = require_organization(current_user)
+    organization_id = require_org_permission(current_user, "run_checks")
     identifier = normalize_vat_number(body.identifier) if body.identifier is not None else None
 
     if identifier is not None and not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
@@ -208,7 +201,7 @@ def list_history_users(
     current_user: CurrentUser,
     session: SessionDep,
 ):
-    organization_id = require_organization(current_user)
+    organization_id = require_org_permission(current_user, "review_checks")
     statement = (
         select(User)
         .where(User.organization_id == organization_id)
@@ -242,7 +235,7 @@ def list_partner_checks(
         "no_findings", "review_required", "inconclusive"
     ] | None = None,
 ):
-    organization_id = require_organization(current_user)
+    organization_id = require_org_permission(current_user, "review_checks")
     statement = select(PartnerCheck).where(
         PartnerCheck.organization_id == organization_id
     )
@@ -300,7 +293,7 @@ def get_partner_check(
     current_user: CurrentUser,
     session: SessionDep,
 ):
-    organization_id = require_organization(current_user)
+    organization_id = require_org_permission(current_user, "review_checks")
     statement = select(PartnerCheck).where(
         PartnerCheck.id == check_id,
         PartnerCheck.organization_id == organization_id,
@@ -309,3 +302,25 @@ def get_partner_check(
     if check is None:
         raise HTTPException(status_code=404, detail="Partner check not found.")
     return check
+
+
+class DeletePartnerChecksRequest(BaseModel):
+    ids: list[PositiveInt] = Field(min_length=1, max_length=100)
+
+
+@router.post("/partner-checks/delete", status_code=204)
+def delete_partner_checks(
+    body: DeletePartnerChecksRequest, current_user: CurrentUser, session: SessionDep,
+) -> None:
+    organization_id = require_org_permission(current_user, "delete_checks")
+    ids = set(body.ids)
+    statement = (
+        delete(PartnerCheck)
+        .where(PartnerCheck.organization_id == organization_id, PartnerCheck.id.in_(ids))
+        .returning(PartnerCheck.id)
+    )
+    deleted_ids = set(session.execute(statement).scalars())
+    if deleted_ids != ids:
+        session.rollback()
+        raise HTTPException(status_code=404, detail="Partner check not found.")
+    session.commit()

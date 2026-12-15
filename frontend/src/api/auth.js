@@ -17,6 +17,10 @@ const detailKeys = new Map([
   ['Enter a valid Firmenbuch number, for example 34160k.', 'invalidFirmenbuch'],
   ['Start date cannot be after end date.', 'invalidDateRange'],
   ['Partner check not found.', 'checkNotFound'],
+  ['This email is already registered.', 'memberAlreadyRegistered'],
+  ['User not found in your organization.', 'memberNotFound'],
+  ['Expiry date must be in the future.', 'tokenExpiryInvalid'],
+  ['Active token not found.', 'notFound'],
   ['The invitation could not be sent.', 'invitationUnavailable'],
 ])
 

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { request } from '../api/auth'
+import { can } from '../auth/session'
 import { sourceFindingLabel } from '../source-findings'
 import { formatDate, t } from '../i18n'
 
@@ -9,6 +10,34 @@ import { formatDate, t } from '../i18n'
 const checks = ref([])
 const loading = ref(true)
 const error = ref('')
+const deletionError = ref('')
+const selectedChecks = ref([])
+const deleting = ref(false)
+
+async function deleteSelectedChecks() {
+  if (deleting.value || !selectedChecks.value.length) return
+
+  const ids = selectedChecks.value
+  const identifiers = checks.value
+    .filter((check) => ids.includes(check.id))
+    .map((check) => `${check.identifier} (#${check.id})`)
+    .join(', ')
+  if (!window.confirm(t('confirmDeleteChecks', { identifiers }))) return
+
+  deleting.value = true
+  deletionError.value = ''
+  try {
+    await request('/partner-checks/delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
+    })
+    await loadChecks()
+  } catch (err) {
+    deletionError.value = err.messageKey ?? 'genericError'
+  } finally {
+    deleting.value = false
+  }
+}
 
 // Search and filter values
 const search = ref('')
@@ -53,6 +82,7 @@ function checkStatus(sources) {
 async function loadChecks() {
   loading.value = true
   error.value = ''
+  selectedChecks.value = []
 
   const params = new URLSearchParams()
 
@@ -187,11 +217,11 @@ onMounted(async () => {
         </div>
 
         <div class="filter-actions">
-          <button type="submit" :disabled="loading">
+          <button type="submit" :disabled="loading || deleting">
             {{ t('applyFilters') }}
           </button>
 
-          <button type="button" class="clear-button" @click="clearFilters">
+          <button type="button" class="clear-button" :disabled="deleting" @click="clearFilters">
             {{ t('clearFilters') }}
           </button>
         </div>
@@ -213,9 +243,24 @@ onMounted(async () => {
       {{ t('noChecks') }}
     </p>
 
+    <p v-if="deletionError" role="alert">{{ t(deletionError) }}</p>
+    <p v-if="can('delete_checks') && checks.length && !loading">
+      <button class="button outline" type="button" :disabled="!selectedChecks.length || deleting" @click="deleteSelectedChecks">
+        {{ t('deleteSelectedChecks') }}
+      </button>
+    </p>
+
     <!-- Saved checks -->
-    <ul v-else>
+    <ul v-if="!loading && !error && checks.length">
       <li v-for="check in checks" :key="check.id">
+        <input
+          v-if="can('delete_checks')"
+          v-model="selectedChecks"
+          type="checkbox"
+          :value="check.id"
+          :aria-label="t('selectCheck', { identifier: check.identifier, id: check.id })"
+          :disabled="deleting || (selectedChecks.length >= 100 && !selectedChecks.includes(check.id))"
+        />
         <RouterLink
           :to="{
             name: 'check-details',

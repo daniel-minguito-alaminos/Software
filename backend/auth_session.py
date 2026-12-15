@@ -39,18 +39,19 @@ JWT_EXPIRE_MINUTES = int(os.getenv("JWT_EXPIRE_MINUTES", "60"))
 SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "false").lower() == "true"
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
+        "sv": session_version,
         "iat": now,
         "exp": now + timedelta(minutes=JWT_EXPIRE_MINUTES),
     }
     return jwt.encode(payload, JWT_SECRET_KEY, algorithm=JWT_ALGORITHM)
 
 
-def decode_access_token(token: str) -> int | None:
-    """Return the user id stored in a valid token, or None if it is invalid/expired."""
+def decode_access_token(token: str) -> tuple[int, int] | None:
+    """Return the user ID and membership session version from a valid token."""
     try:
         payload = jwt.decode(
             token,
@@ -58,8 +59,8 @@ def decode_access_token(token: str) -> int | None:
             algorithms=[JWT_ALGORITHM],
             options={"require": ["exp", "sub"]},
         )
-        return int(payload["sub"])
-    except (jwt.InvalidTokenError, ValueError):
+        return int(payload["sub"]), int(payload.get("sv", 0))
+    except (jwt.InvalidTokenError, TypeError, ValueError):
         return None
 
 
@@ -75,7 +76,7 @@ def _cookie_options() -> dict:
 def set_session_cookie(response: Response, user: User) -> None:
     response.set_cookie(
         SESSION_COOKIE_NAME,
-        create_access_token(user.id),
+        create_access_token(user.id, user.session_version),
         max_age=JWT_EXPIRE_MINUTES * 60,
         **_cookie_options(),
     )
@@ -99,12 +100,13 @@ def get_current_user(
     if not token:
         raise unauthorized
 
-    user_id = decode_access_token(token)
-    if user_id is None:
+    identity = decode_access_token(token)
+    if identity is None:
         raise unauthorized
 
+    user_id, session_version = identity
     user = session.get(User, user_id)
-    if user is None or not user.is_verified:
+    if user is None or not user.is_verified or not user.is_active or user.session_version != session_version:
         raise unauthorized
 
     return user

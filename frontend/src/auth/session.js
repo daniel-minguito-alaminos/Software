@@ -10,6 +10,10 @@ let loaded = false
 
 export const currentUser = readonly(user)
 
+export function can(permission, account = currentUser.value) {
+  return account?.permissions?.includes(permission) ?? false
+}
+
 // Ask the backend who is logged in. Uses the cached answer unless `force`.
 // If the server cannot be reached, the user is treated as logged out and the
 // next call asks again.

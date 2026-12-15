@@ -9,7 +9,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, inspect
+from sqlalchemy import MetaData, Table, delete, inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.schema import CreateSchema, DropSchema
@@ -34,22 +34,33 @@ FINDINGS = {
 }
 
 
-def issue_token(session, organization_number):
+def issue_token(session, organization_number, *, legacy=False):
     organization = Organization(organization_number=organization_number)
     session.add(organization)
     session.flush()
-    user = User(email=f"{organization_number}@example.com", organization_id=organization.id, is_verified=True)
-    session.add(user)
-    session.flush()
+    if legacy:
+        users = Table("users", MetaData(), autoload_with=session.connection())
+        user_id = session.execute(users.insert().values(
+            email=f"{organization_number}@example.com",
+            organization_id=organization.id,
+            is_verified=True,
+            role="org_admin",
+            created_at=datetime.now(timezone.utc),
+        ).returning(users.c.id)).scalar_one()
+    else:
+        user = User(email=f"{organization_number}@example.com", organization_id=organization.id, is_verified=True)
+        session.add(user)
+        session.flush()
+        user_id = user.id
     token = f"test-token-{organization_number}"
     session.add(ApiToken(
         name="Migration tests",
         token_hash=sha256(token.encode()).hexdigest(),
         organization_id=organization.id,
-        created_by_user_id=user.id,
+        created_by_user_id=user_id,
         expires_at=datetime.now(timezone.utc) + timedelta(days=1),
     ))
-    organization_id, user_id = organization.id, user.id
+    organization_id = organization.id
     session.commit()
     return organization_id, user_id, {"Authorization": f"Bearer {token}"}
 
@@ -128,7 +139,7 @@ def test_postgres_upgrade_reads_legacy_and_combined_checks_and_rolls_back(migrat
     command.upgrade(config, LEGACY_REVISION)
     legacy_sources = [{"name": "VIES", "status": "checked", "valid": True}]
     with Session(engine) as session:
-        organization_id, user_id, headers = issue_token(session, "migration-owner")
+        organization_id, user_id, headers = issue_token(session, "migration-owner", legacy=True)
         legacy = PartnerCheck(
             organization_id=organization_id,
             initiated_by_user_id=user_id,

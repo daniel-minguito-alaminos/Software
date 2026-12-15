@@ -11,6 +11,7 @@ from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 from auth_session import CurrentUser
 from database import get_session
 from models import ApiToken
+from permissions import require_org_permission
 
 router = APIRouter(prefix="/api-tokens", tags=["api-tokens"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -41,8 +42,7 @@ def create_api_token(
     session: SessionDep,
     response: Response,
 ):
-    if user.role != "org_admin" or user.organization_id is None:
-        raise HTTPException(status_code=403, detail="Organization admin access required.")
+    organization_id = require_org_permission(user, "manage_api_tokens")
 
     now = datetime.now(timezone.utc)
     if body.expires_at <= now:
@@ -50,7 +50,7 @@ def create_api_token(
 
     raw_token = token_urlsafe(32)
     api_token = ApiToken(
-        organization_id=user.organization_id,
+        organization_id=organization_id,
         created_by_user_id=user.id,
         name=body.name,
         token_hash=sha256(raw_token.encode("utf-8")).hexdigest(),
@@ -70,13 +70,12 @@ def create_api_token(
     )
 @router.get("")
 def list_api_tokens(user: CurrentUser, session: SessionDep):
-    if user.role != "org_admin" or user.organization_id is None:
-        raise HTTPException(status_code=403, detail="Organization admin access required.")
+    organization_id = require_org_permission(user, "manage_api_tokens")
 
     now = datetime.now(timezone.utc)
     tokens = session.exec(
         select(ApiToken)
-        .where(ApiToken.organization_id == user.organization_id)
+        .where(ApiToken.organization_id == organization_id)
         .order_by(ApiToken.created_at.desc())
     ).all()
 
@@ -84,7 +83,7 @@ def list_api_tokens(user: CurrentUser, session: SessionDep):
     for token in tokens:
         if token.revoked_at is not None:
             token_status = "revoked"
-        elif token.expires_at <= now:
+        elif token.expires_at.replace(tzinfo=token.expires_at.tzinfo or timezone.utc) <= now:
             token_status = "expired"
         else:
             token_status = "active"
@@ -104,15 +103,14 @@ def list_api_tokens(user: CurrentUser, session: SessionDep):
 
 @router.post("/{token_id}/revoke", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_api_token(token_id: int, user: CurrentUser, session: SessionDep):
-    if user.role != "org_admin" or user.organization_id is None:
-        raise HTTPException(status_code=403, detail="Organization admin access required.")
+    organization_id = require_org_permission(user, "manage_api_tokens")
 
     now = datetime.now(timezone.utc)
     statement = (
         update(ApiToken)
         .where(
             ApiToken.id == token_id,
-            ApiToken.organization_id == user.organization_id,
+            ApiToken.organization_id == organization_id,
             ApiToken.revoked_at.is_(None),
             ApiToken.expires_at > now,
         )

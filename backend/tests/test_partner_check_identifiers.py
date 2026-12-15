@@ -57,7 +57,7 @@ def test_existing_vat_routes_reject_bad_input_before_lookup(client, monkeypatch,
         pytest.fail("An invalid VAT number must never reach VIES")
 
     monkeypatch.setattr(adapter, unexpected_lookup)
-    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(organization_id=1)
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(organization_id=1, role="request_user")
 
     response = client.post(path, json={field: vat_number})
 

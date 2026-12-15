@@ -17,7 +17,7 @@ def signed_in_client(client, session):
     org = Organization(organization_number="BIZ46-WEB-ORG")
     session.add(org)
     session.flush()
-    user = User(email="biz46-web@example.com", organization_id=org.id, is_verified=True)
+    user = User(email="biz46-web@example.com", organization_id=org.id, is_verified=True, role="org_admin")
     session.add(user)
     session.commit()
     app.dependency_overrides[get_current_user] = lambda: user

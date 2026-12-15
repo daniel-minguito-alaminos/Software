@@ -43,6 +43,8 @@ class User(SQLModel, table=True):
     email: str = Field(max_length=320, unique=True, index=True)
     password_hash: str | None = Field(default=None, max_length=255)
     is_verified: bool = Field(default=False)
+    is_active: bool = Field(default=True)
+    session_version: int = Field(default=0)
     role: str = Field(default="request_user", max_length=32)
     created_at: datetime = Field(
         default_factory=_utc_now, sa_type=DateTime(timezone=True)

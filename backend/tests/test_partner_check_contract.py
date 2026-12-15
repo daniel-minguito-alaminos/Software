@@ -71,6 +71,14 @@ def test_openapi_publishes_valid_examples_and_preserves_existing_routes(client):
 
 
 def test_existing_vat_route_returns_legacy_shape(client, monkeypatch):
+    from types import SimpleNamespace
+
+    from auth_session import get_current_user
+    from main import app
+
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        organization_id=1, role="request_user",
+    )
     async def check_vat_number(vat_number):
         assert vat_number == "ATU12345678"
         return False

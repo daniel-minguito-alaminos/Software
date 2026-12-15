@@ -6,14 +6,17 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from api_token_auth import ApiTokenOrganization
+from auth_session import CurrentUser
 from database import engine
 from partner_check_contract import VAT_NUMBER_PATTERN, normalize_vat_number
 from partner_check_openapi import add_partner_check_contract
-from routers import api_tokens, auth, combined_checks, partner_checks
+from permissions import require_org_permission
+from routers import api_tokens, auth, combined_checks, members, partner_checks
 from vies import check_vat_number
 
 app = FastAPI(title="BizPartnerCheck API")
 app.include_router(auth.router)
+app.include_router(members.router)
 app.include_router(api_tokens.router)
 app.include_router(partner_checks.router)
 app.include_router(combined_checks.router)
@@ -52,7 +55,8 @@ class VatCheckRequest(BaseModel):
 
 
 @app.post("/checks/vat")
-async def check_vat(body: VatCheckRequest):
+async def check_vat(body: VatCheckRequest, user: CurrentUser):
+    require_org_permission(user, "run_checks")
     vat_number = normalize_vat_number(body.vat_number)
 
     if not re.fullmatch(VAT_NUMBER_PATTERN, vat_number):

@@ -12,6 +12,7 @@ from auth_session import CurrentUser, clear_session_cookie, set_session_cookie
 from database import get_session
 from models import Organization, User, normalize_email
 from passwords import DUMMY_PASSWORD_HASH, verify_password
+from permissions import Permission, user_permissions
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -29,13 +30,19 @@ class LoginRequest(BaseModel):
 class UserRead(BaseModel):
     id: int
     email: str
+    role: str
+    permissions: tuple[Permission, ...]
+
+
+def user_profile(user: User) -> UserRead:
+    return UserRead(id=user.id, email=user.email, role=user.role, permissions=user_permissions(user))
 
 
 @router.post("/login", response_model=UserRead)
 def login(credentials: LoginRequest, response: Response, session: SessionDep):
     email = normalize_email(credentials.email)
     user = session.exec(select(User).where(User.email == email)).first()
-    if user is not None and user.supabase_user_id is not None:
+    if user is not None and user.is_active and user.supabase_user_id is not None:
         supabase_id = authenticate_supabase_user(email, credentials.password)
 
         if supabase_id != user.supabase_user_id:
@@ -54,9 +61,9 @@ def login(credentials: LoginRequest, response: Response, session: SessionDep):
             session.refresh(user)
 
         set_session_cookie(response, user)
-        return user
+        return user_profile(user)
 
-    if user is None:
+    if user is None or not user.is_active:
         # Same work as a real check, so response time does not reveal
         # whether the email is registered.
         verify_password(credentials.password, DUMMY_PASSWORD_HASH)
@@ -70,7 +77,7 @@ def login(credentials: LoginRequest, response: Response, session: SessionDep):
         raise HTTPException(status.HTTP_403_FORBIDDEN, NOT_VERIFIED)
 
     set_session_cookie(response, user)
-    return user
+    return user_profile(user)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -81,7 +88,7 @@ def logout(response: Response):
 @router.get("/me", response_model=UserRead)
 def read_current_user(user: CurrentUser):
     """Example protected endpoint: returns the logged-in user."""
-    return user
+    return user_profile(user)
 
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")

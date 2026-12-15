@@ -1,5 +1,5 @@
 <script setup>
-import { currentUser } from '../auth/session'
+import { can, currentUser } from '../auth/session'
 import VatCheck from '../VatCheck.vue'
 import { RouterLink } from 'vue-router'
 import { t } from '../i18n'
@@ -18,13 +18,23 @@ import { t } from '../i18n'
         >.
       </p>
 
-      <p>
-        <RouterLink class="button outline" :to="{ name: 'check-history' }">
+      <nav class="actions" :aria-label="t('workspace')">
+        <RouterLink v-if="can('review_checks')" class="button outline" :to="{ name: 'check-history' }">
           {{ t('checkHistory') }}
         </RouterLink>
-      </p>
+        <RouterLink v-if="can('manage_members')" class="button outline" :to="{ name: 'organization-users' }">
+          {{ t('organizationUsers') }}
+        </RouterLink>
+        <RouterLink v-if="can('view_system_users')" class="button outline" :to="{ name: 'system-users' }">
+          {{ t('systemUsers') }}
+        </RouterLink>
+        <RouterLink v-if="can('manage_api_tokens')" class="button outline" :to="{ name: 'api-tokens' }">
+          {{ t('apiTokens') }}
+        </RouterLink>
+      </nav>
 
-      <VatCheck />
+      <VatCheck v-if="can('run_checks')" />
+      <p v-if="!currentUser?.permissions?.length">{{ t('noWorkspacePermissions') }}</p>
     </section>
   </main>
 </template>
