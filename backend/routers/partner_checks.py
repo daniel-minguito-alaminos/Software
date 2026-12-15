@@ -2,6 +2,7 @@ import asyncio
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
@@ -21,11 +22,14 @@ from partner_check_contract import (
     PartnerCheckInput,
     PartnerSourceError,
     PartnerSourceResult,
+    SavedMultiSourceCheckResult,
     normalize_vat_number,
 )
 from partner_check_service import get_source_timeouts, run_source
 from permissions import require_org_permission
+from routers.combined_checks import read_saved_combined_check
 from routers.housekeeping import delete_checks
+from recent_partner_checks import CheckKind, RecentCheckMatch, find_recent_check
 from vies import check_vat_number
 
 router = APIRouter(tags=["partner-checks"])
@@ -135,17 +139,7 @@ def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult
     )
 
 
-@router.post(
-    "/partner-check",
-    response_model=PartnerCheckResult,
-    response_model_exclude_none=True,
-)
-async def check_partner(
-    body: PartnerCheckRequest,
-    current_user: CurrentUser,
-    session: SessionDep,
-):
-    organization_id = require_org_permission(current_user, "run_checks")
+def parse_check_inputs(body: PartnerCheckRequest) -> PartnerCheckInput:
     identifier = normalize_vat_number(body.identifier) if body.identifier is not None else None
 
     if identifier is not None and not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
@@ -158,12 +152,57 @@ async def check_partner(
         raise HTTPException(status_code=422, detail="Enter an Austrian VAT / UID or Firmenbuch number.")
 
     try:
-        request = PartnerCheckInput(vat_number=identifier, firmenbuch_number=body.firmenbuch_number)
+        return PartnerCheckInput(vat_number=identifier, firmenbuch_number=body.firmenbuch_number)
     except ValidationError as exc:
         raise HTTPException(
             status_code=422,
             detail="Enter a valid Firmenbuch number, for example 34160k.",
         ) from exc
+
+
+class RecentCheckResponse(BaseModel):
+    match: RecentCheckMatch | None
+
+
+class OpenRecentCheckRequest(PartnerCheckRequest):
+    id: PositiveInt | UUID
+    kind: CheckKind
+
+
+@router.post("/partner-check/recent", response_model=RecentCheckResponse)
+def preview_recent_check(body: PartnerCheckRequest, current_user: CurrentUser, session: SessionDep):
+    organization_id = require_org_permission(current_user, "run_checks")
+    return RecentCheckResponse(match=find_recent_check(session, organization_id, parse_check_inputs(body)))
+
+
+@router.post(
+    "/partner-check/recent/details",
+    response_model=PartnerCheckResult | SavedMultiSourceCheckResult,
+    response_model_exclude_none=True,
+)
+def open_recent_check(body: OpenRecentCheckRequest, current_user: CurrentUser, session: SessionDep):
+    organization_id = require_org_permission(current_user, "run_checks")
+    match = find_recent_check(session, organization_id, parse_check_inputs(body))
+    if match is None or match.kind != body.kind or match.id != body.id:
+        raise HTTPException(status_code=404, detail="Partner check not found.")
+    if isinstance(match.id, UUID):
+        return read_saved_combined_check(match.id, organization_id, session)
+    return read_saved_manual_check(match.id, organization_id, session)
+
+
+@router.post(
+    "/partner-check",
+    response_model=PartnerCheckResult,
+    response_model_exclude_none=True,
+)
+async def check_partner(
+    body: PartnerCheckRequest,
+    current_user: CurrentUser,
+    session: SessionDep,
+):
+    organization_id = require_org_permission(current_user, "run_checks")
+    request = parse_check_inputs(body)
+    identifier = request.vat_number
     timeouts = get_source_timeouts()
     vies_result, bmf_result, hfu_result, firmenbuch_result, gisa_result = await asyncio.gather(
         check_manual_vies(identifier),
@@ -186,6 +225,7 @@ async def check_partner(
         organization_id=organization_id,
         initiated_by_user_id=current_user.id,
         sources=[source.model_dump(mode="json", exclude_none=True) for source in sources],
+        inputs=request.model_dump(exclude_none=True),
     )
     session.add(check)
     session.commit()
@@ -294,6 +334,10 @@ def get_partner_check(
     session: SessionDep,
 ):
     organization_id = require_org_permission(current_user, "review_checks")
+    return read_saved_manual_check(check_id, organization_id, session)
+
+
+def read_saved_manual_check(check_id: int, organization_id: int, session: Session) -> PartnerCheck:
     statement = select(PartnerCheck).where(
         PartnerCheck.id == check_id,
         PartnerCheck.organization_id == organization_id,

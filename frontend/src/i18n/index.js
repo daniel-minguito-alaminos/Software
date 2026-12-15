@@ -26,6 +26,15 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    checkingSavedResults: "Looking for a recent saved check…",
+    recentCheckFound: "Recent check found",
+    recentCheckRecordedOn: "This organisation checked the company on {date}.",
+    openExistingResult: "Open existing result",
+    runNewCheck: "Run new check",
+    recentCheckSelectionMissing: "Return to the workspace and select the recent check again.",
+    storedSourceEvidence: "Stored source evidence",
+    completeCheck: "Complete",
+    partialCheck: "Partial",
     storedCheckLabel: "{identifier} · {kind} · #{id} · {date}",
     unknownIdentifier: "Unknown identifier",
     manualCheck: "Manual check",
@@ -272,6 +281,15 @@ const translations = {
   },
 
   de: {
+    checkingSavedResults: "Eine kürzlich gespeicherte Prüfung wird gesucht…",
+    recentCheckFound: "Kürzlich durchgeführte Prüfung gefunden",
+    recentCheckRecordedOn: "Diese Organisation hat das Unternehmen am {date} geprüft.",
+    openExistingResult: "Vorhandenes Ergebnis öffnen",
+    runNewCheck: "Neue Prüfung starten",
+    recentCheckSelectionMissing: "Kehren Sie zum Arbeitsbereich zurück und wählen Sie die kürzlich durchgeführte Prüfung erneut aus.",
+    storedSourceEvidence: "Gespeicherte Quellennachweise",
+    completeCheck: "Vollständig",
+    partialCheck: "Teilweise abgeschlossen",
     storedCheckLabel: "{identifier} · {kind} · #{id} · {date}",
     unknownIdentifier: "Unbekannte Kennnummer",
     manualCheck: "Manuelle Prüfung",

@@ -84,6 +84,7 @@ class PartnerCheck(SQLModel, table=True):
         sa_type=DateTime(timezone=True),
     )
     sources: list[dict] = Field(sa_type=JSON)
+    inputs: dict[str, str | None] | None = Field(default=None, sa_type=JSON)
 
 
 class CombinedPartnerCheck(SQLModel, table=True):

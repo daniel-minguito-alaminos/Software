@@ -7,7 +7,9 @@ import { request } from '../api/auth'
 import { sourceDescription, sourceNameLabel } from '../source-findings'
 import { formatDate, t } from '../i18n'
 
+const props = defineProps({ recent: Boolean })
 const route = useRoute()
+const overallLabels = { no_findings: 'noFindings', review_required: 'reviewRequired', inconclusive: 'inconclusive' }
 
 const check = ref(null)
 const loading = ref(true)
@@ -18,10 +20,39 @@ const hfuDetails = computed(
   () => check.value?.sources.find((source) => source.hfu_details)?.hfu_details,
 )
 
+function formatCombinedCheck(saved) {
+  return {
+    ...saved,
+    identifier: Object.values(saved.inputs).filter(Boolean).join(' · '),
+    sources: saved.sources.map((source) => ({
+      ...source,
+      name: source.source === 'BMF' ? 'BMF Fake Company List' : source.source === 'HFU' ? 'HFU List' : source.source,
+      valid: source.source === 'VIES' ? source.finding === 'valid' : undefined,
+      finding: source.source === 'VIES' ? null : source.finding,
+      hfu_details: source.source === 'HFU' && source.status === 'checked' ? source.details : null,
+      firmenbuch_details: source.source === 'Firmenbuch' ? source.details : null,
+      gisa_licences: source.source === 'GISA' ? source.details?.licences : null,
+    })),
+  }
+}
+
 // Load the original saved check
 onMounted(async () => {
   try {
-    check.value = await request(`/partner-checks/${route.params.id}`)
+    if (!props.recent) {
+      check.value = await request(`/partner-checks/${route.params.id}`)
+      return
+    }
+    const selection = window.history.state?.recentCheck
+    if (!selection) {
+      error.value = 'recentCheckSelectionMissing'
+      return
+    }
+    const saved = await request('/partner-check/recent/details', {
+      method: 'POST',
+      body: JSON.stringify(selection),
+    })
+    check.value = saved.inputs ? formatCombinedCheck(saved) : saved
   } catch (err) {
     error.value = err.messageKey ?? 'genericError'
   } finally {
@@ -35,8 +66,8 @@ onMounted(async () => {
     <h1>{{ t('checkDetails') }}</h1>
 
     <p>
-      <RouterLink to="/app/checks">
-        {{ t('backCheckHistory') }}
+      <RouterLink :to="recent ? '/app' : '/app/checks'">
+        {{ t(recent ? 'backWorkspace' : 'backCheckHistory') }}
       </RouterLink>
     </p>
 
@@ -69,11 +100,22 @@ onMounted(async () => {
         }}
       </p>
 
+      <p v-if="check.overall_result">
+        {{ t('overallResult') }} · {{ t(overallLabels[check.overall_result]) }}
+        · {{ t(check.completion === 'complete' ? 'completeCheck' : 'partialCheck') }}
+      </p>
+
       <dl>
         <div v-for="source in check.sources" :key="source.name">
           <dt>{{ sourceNameLabel(source.name) }}</dt>
 
           <dd>{{ sourceDescription(source, { saved: true }) }}</dd>
+          <dd v-if="check.inputs && source.details">
+            <details>
+              <summary>{{ t('storedSourceEvidence') }}</summary>
+              <pre>{{ JSON.stringify(source.details, null, 2) }}</pre>
+            </details>
+          </dd>
 
           <!-- Firmenbuch details -->
           <dd v-if="source.firmenbuch_details?.company">
@@ -135,6 +177,8 @@ dl > div {
 dt {
   font-weight: 650;
 }
+
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 dd {
   margin-inline-start: 0;

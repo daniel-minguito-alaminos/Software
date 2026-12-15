@@ -21,6 +21,13 @@ const router = createRouter({
     { path: '/forgot-password', component: ForgotPasswordView },
     { path: '/reset-password', name: 'reset-password', component: SetPasswordView, props: { recovery: true } },
     { path: '/app', component: AppView, meta: { requiresAuth: true } },
+    {
+      path: '/app/recent-check',
+      name: 'recent-check-details',
+      component: CheckDetailsView,
+      props: { recent: true },
+      meta: { requiresAuth: true, permission: 'run_checks' },
+    },
     { path: '/app/checks', name: 'check-history', component: CheckHistoryView, meta: { requiresAuth: true, permission: 'review_checks' } },
     { path: '/app/checks/:id', name: 'check-details', component: CheckDetailsView, meta: { requiresAuth: true, permission: 'review_checks' } },
     { path: '/app/users', name: 'organization-users', component: MembersView, meta: { requiresAuth: true, permission: 'manage_members' } },

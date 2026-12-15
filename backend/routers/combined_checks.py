@@ -26,7 +26,7 @@ router = APIRouter(tags=["partner-checks"])
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
-def _as_utc(value: datetime) -> datetime:
+def as_utc(value: datetime) -> datetime:
     # SQLite drops the offset when loading timestamps in tests. We store UTC.
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
@@ -55,7 +55,7 @@ def _save_combined_check(
                 position=position,
                 status=source.status,
                 finding=source.finding,
-                checked_at=_as_utc(source.checked_at) if source.checked_at is not None else None,
+                checked_at=as_utc(source.checked_at) if source.checked_at is not None else None,
                 error=source.error.model_dump() if source.error else None,
                 details=source.details,
             )
@@ -88,6 +88,12 @@ async def create_combined_check(
 )
 def get_combined_check(check_id: UUID, organization_id: ApiTokenOrganization, session: SessionDep):
     """Retrieve saved results for the authenticated organisation without running any external checks."""
+    return read_saved_combined_check(check_id, organization_id, session)
+
+
+def read_saved_combined_check(
+    check_id: UUID, organization_id: int, session: Session,
+) -> SavedMultiSourceCheckResult:
     statement = (
         select(CombinedPartnerCheck, CombinedPartnerCheckSource)
         .join(CombinedPartnerCheckSource)
@@ -104,13 +110,13 @@ def get_combined_check(check_id: UUID, organization_id: ApiTokenOrganization, se
         completion=check.completion,
         overall_result=check.overall_result,
         inputs=check.inputs,
-        checked_at=_as_utc(check.checked_at),
+        checked_at=as_utc(check.checked_at),
         sources=[
             PartnerSourceResult(
                 source=source.source,
                 status=source.status,
                 finding=source.finding,
-                checked_at=_as_utc(source.checked_at) if source.checked_at is not None else None,
+                checked_at=as_utc(source.checked_at) if source.checked_at is not None else None,
                 error=source.error,
                 details=source.details,
             )

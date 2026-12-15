@@ -86,3 +86,9 @@ See [role permissions and Super Admin provisioning](PERMISSIONS.md) for BIZ-17 a
 ### BIZ-42 saved check deletion
 
 Organization Admins can open **Check history → Manage saved checks**, select manual or API-created checks, and confirm a list containing the exact identifiers and check IDs. Each request removes up to 100 records. An ID outside the organization or an already missing check rejects the whole batch with HTTP 404. Source results on the manual row and source evidence linked to a combined check are deleted in the same transaction. The existing manual and combined deletion endpoints use the same deletion service.
+
+### BIZ-67 recent check reuse
+
+The WebApp checks for a matching saved result from the past 24 hours before calling the manual-check endpoint. The most recent match across manual and API checks is limited to the signed-in user's organization. It must share a validated VAT/UID or Firmenbuch number with the submitted request and must have no conflicting stable identifier. Manual checks created before the migration are matched using their stored primary identifier.
+
+Opening the recent result reads the stored evidence and revalidates the match against the submitted identifiers and the organization. Request Users can reuse the matching result without accessing the general check history. Running a new check deliberately makes a separate request and stores a separate record. Apply Alembic revision `0006_manual_check_inputs` before running the updated backend.

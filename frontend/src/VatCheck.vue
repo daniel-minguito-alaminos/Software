@@ -1,14 +1,18 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import FirmenbuchCompany from './FirmenbuchCompany.vue'
 import GisaLicences from './GisaLicences.vue'
 import { request } from './api/auth'
 import { sourceDescription, sourceNameLabel } from './source-findings'
 import { formatDate, t } from './i18n'
 
+const router = useRouter()
 const vatNumber = ref('')
 const firmenbuchNumber = ref('')
-const checking = ref(false)
+const action = ref('')
+const recentMatch = ref(null)
+const checking = computed(() => Boolean(action.value))
 const error = ref('')
 const result = ref(null)
 const hfuDetails = computed(
@@ -18,10 +22,11 @@ const hfuDetails = computed(
 function clearMessages() {
   error.value = ''
   result.value = null
+  recentMatch.value = null
 }
 
 async function checkPartner() {
-  if (checking.value) return
+  if (checking.value || recentMatch.value) return
   clearMessages()
 
   const identifier = vatNumber.value.replace(/\s/g, '').toUpperCase()
@@ -39,22 +44,53 @@ async function checkPartner() {
     return
   }
 
-  checking.value = true
-  try {
-    result.value = await request('/partner-check', {
-      method: 'POST',
-      body: JSON.stringify({
-        identifier: identifier || undefined,
-        firmenbuch_number: firmenbuch || undefined,
-      }),
-    })
-  } catch (err) {
-    error.value = err.status === 401
-      ? 'sessionExpired'
-      : err.messageKey ?? 'genericError'
-  } finally {
-    checking.value = false
+  const inputs = {
+    identifier: identifier || null,
+    firmenbuch_number: firmenbuch || null,
   }
+  action.value = 'lookup'
+  try {
+    const { match } = await post('/partner-check/recent', inputs)
+    if (match) {
+      recentMatch.value = { match, inputs }
+    } else {
+      await runNewCheck(inputs)
+    }
+  } catch (err) {
+    showCheckError(err)
+  } finally {
+    action.value = ''
+  }
+}
+
+function post(path, body) {
+  return request(path, { method: 'POST', body: JSON.stringify(body) })
+}
+
+function showCheckError(err) {
+  error.value = err.status === 401 ? 'sessionExpired' : err.messageKey ?? 'genericError'
+}
+
+async function runNewCheck(inputs) {
+  action.value = 'new'
+  error.value = ''
+  try {
+    result.value = await post('/partner-check', inputs)
+    recentMatch.value = null
+  } catch (err) {
+    showCheckError(err)
+  } finally {
+    action.value = ''
+  }
+}
+
+function openExisting() {
+  if (checking.value || !recentMatch.value) return
+  const { inputs, match } = recentMatch.value
+  return router.push({
+    name: 'recent-check-details',
+    state: { recentCheck: { ...inputs, id: match.id, kind: match.kind } },
+  })
 }
 </script>
 
@@ -86,13 +122,26 @@ async function checkPartner() {
         :disabled="checking"
         @input="clearMessages"
       />
-      <button class="button" type="submit" :disabled="checking">
+      <button class="button" type="submit" :disabled="checking || !!recentMatch">
         {{ t(checking ? 'checking' : 'runCheck') }}
       </button>
     </form>
 
-    <p v-if="checking" role="status">{{ t('checkingSources') }}</p>
+    <p v-if="checking" role="status">{{ t(action === 'lookup' ? 'checkingSavedResults' : 'checkingSources') }}</p>
     <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
+
+    <section v-if="recentMatch" class="recent-match" aria-labelledby="recent-match-title">
+      <h3 id="recent-match-title">{{ t('recentCheckFound') }}</h3>
+      <p>{{ t('recentCheckRecordedOn', { date: formatDate(recentMatch.match.checked_at) }) }}</p>
+      <div class="actions">
+        <button class="button outline" type="button" :disabled="checking" @click="openExisting">
+          {{ t('openExistingResult') }}
+        </button>
+        <button class="button" type="button" :disabled="checking" @click="runNewCheck(recentMatch.inputs)">
+          {{ t('runNewCheck') }}
+        </button>
+      </div>
+    </section>
 
     <div v-if="result" class="results" role="status">
       <h3>{{ t('resultsFor', { identifier: result.identifier }) }}</h3>
@@ -151,6 +200,9 @@ input {
 #partner-check-inputs {
   margin: 0 0 12px;
 }
+
+.recent-match { margin-top: 16px; padding: 16px; border: 1px solid #c6d9ee; border-radius: 8px; }
+.recent-match .actions { margin-top: 12px; }
 
 .error {
   color: #8a1c1c;

@@ -18,7 +18,7 @@ from sqlmodel import Session, create_engine, select
 import database
 from auth_session import SESSION_COOKIE_NAME, create_access_token
 from main import app
-from models import ApiToken, CombinedPartnerCheck, CombinedPartnerCheckSource, Organization, PartnerCheck, User
+from models import ApiToken, CombinedPartnerCheck, CombinedPartnerCheckSource, Organization, User
 from partner_check_contract import PartnerSourceResult
 
 
@@ -140,16 +140,14 @@ def test_postgres_upgrade_reads_legacy_and_combined_checks_and_rolls_back(migrat
     legacy_sources = [{"name": "VIES", "status": "checked", "valid": True}]
     with Session(engine) as session:
         organization_id, user_id, headers = issue_token(session, "migration-owner", legacy=True)
-        legacy = PartnerCheck(
+        legacy_checks = Table("partner_checks", MetaData(), autoload_with=session.connection())
+        legacy_id = session.execute(legacy_checks.insert().values(
             organization_id=organization_id,
             initiated_by_user_id=user_id,
             identifier=VAT_NUMBER,
             checked_at=CHECKED_AT,
             sources=legacy_sources,
-        )
-        session.add(legacy)
-        session.flush()
-        legacy_id = legacy.id
+        ).returning(legacy_checks.c.id)).scalar_one()
         session.commit()
 
     command.upgrade(config, "head")
@@ -197,7 +195,8 @@ def test_postgres_upgrade_reads_legacy_and_combined_checks_and_rolls_back(migrat
     assert not inspect(engine).has_table("combined_partner_checks")
     assert not inspect(engine).has_table("combined_partner_check_sources")
     with Session(engine) as session:
-        legacy = session.get(PartnerCheck, legacy_id)
+        legacy_checks = Table("partner_checks", MetaData(), autoload_with=session.connection())
+        legacy = session.execute(select(legacy_checks).where(legacy_checks.c.id == legacy_id)).one()
         assert legacy.organization_id == organization_id
         assert legacy.sources == legacy_sources
     command.upgrade(config, "head")
