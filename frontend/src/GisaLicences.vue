@@ -1,25 +1,44 @@
 <script setup>
+import { t } from './i18n'
+
 defineProps({
   licences: { type: Array, required: true },
 })
 
-const licenceStatuses = {
-  active: 'Active',
-  inactive: 'Inactive',
-  unknown: 'Status unknown',
+const licenceStatusKeys = {
+  active: 'licenceActive',
+  inactive: 'licenceInactive',
+  unknown: 'licenceUnknown',
+}
+
+function licenceStatus(status) {
+  return t(licenceStatusKeys[status] || 'licenceUnknown')
 }
 </script>
 
 <template>
   <ul class="licences">
     <li v-for="licence in licences" :key="licence.gisa_number">
-      <strong>GISA {{ licence.gisa_number }}</strong> · {{ licenceStatuses[licence.status] }}
-      <div v-if="licence.company_name">{{ licence.company_name }}</div>
-      <div v-if="licence.description">{{ licence.description }}</div>
-      <div v-if="licence.responsible_person">
-        Responsible person · {{ licence.responsible_person.first_name }} {{ licence.responsible_person.last_name }}
+      <strong>GISA {{ licence.gisa_number }}</strong>
+      · {{ licenceStatus(licence.status) }}
+
+      <div v-if="licence.company_name">
+        {{ licence.company_name }}
       </div>
-      <div v-if="licence.detail_error">Additional details unavailable</div>
+
+      <div v-if="licence.description">
+        {{ licence.description }}
+      </div>
+
+      <div v-if="licence.responsible_person">
+        {{ t('responsiblePerson') }} ·
+        {{ licence.responsible_person.first_name }}
+        {{ licence.responsible_person.last_name }}
+      </div>
+
+      <div v-if="licence.detail_error">
+        {{ t('additionalDetailsUnavailable') }}
+      </div>
     </li>
   </ul>
 </template>

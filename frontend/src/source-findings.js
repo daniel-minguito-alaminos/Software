@@ -1,23 +1,52 @@
-const findingLabels = {
-  confirmed_match: 'Confirmed match on the BMF list',
-  possible_match: 'Possible match on the BMF list · Review required',
-  no_match: 'No match found on the BMF list',
-  listed: 'Listed on the HFU list',
-  not_listed: 'Not listed on the HFU list',
-  active: 'Active GISA licences found',
-  inactive: 'Inactive GISA licence found',
-  unknown: 'GISA licence status unknown',
-  no_record: 'No GISA licences found',
-  ambiguous_match: 'GISA could not confirm the licence holder',
+import { t } from './i18n'
+
+const findingKeys = {
+  confirmed_match: 'bmfConfirmed',
+  possible_match: 'bmfPossible',
+  no_match: 'bmfNoMatch',
+  listed: 'hfuListed',
+  not_listed: 'hfuNotListed',
+  active: 'gisaActive',
+  inactive: 'gisaInactive',
+  unknown: 'gisaUnknown',
+  no_record: 'gisaNoRecord',
+  ambiguous_match: 'gisaAmbiguous',
 }
 
-const firmenbuchLabels = {
-  found: 'Company registration found',
-  no_record: 'No Firmenbuch record found',
-  ambiguous_match: 'Firmenbuch could not confirm the company · Review required',
+const firmenbuchKeys = {
+  found: 'firmenbuchFound',
+  no_record: 'firmenbuchNoRecord',
+  ambiguous_match: 'firmenbuchAmbiguous',
 }
 
 export function sourceFindingLabel(finding, sourceName) {
-  const labels = sourceName === 'Firmenbuch' ? firmenbuchLabels : findingLabels
-  return labels[finding] ?? 'Source result unavailable'
+  const keys = sourceName === 'Firmenbuch' ? firmenbuchKeys : findingKeys
+  return t(keys[finding] ?? 'sourceResultUnavailable')
+}
+
+export function sourceNameLabel(name) {
+  if (name === 'BMF Fake Company List') return t('bmfSource')
+  if (name === 'HFU List') return t('hfuSource')
+  return name
+}
+
+export function sourceDescription(source, { saved = false } = {}) {
+  if (source.error?.code === 'firmenbuch_demo') return t('firmenbuchDemo')
+
+  if (source.status === 'checked') {
+    if (source.finding) return sourceFindingLabel(source.finding, source.name)
+    if (saved) return t(source.valid ? 'validVatHistory' : 'invalidVatHistory')
+    return t(source.valid ? 'validVAT' : 'invalidVATResult')
+  }
+
+  if (source.status === 'unavailable') {
+    return t(source.error?.code === 'timeout' ? 'lookupTimedOut' : 'sourceUnavailable')
+  }
+
+  if (source.status === 'missing_input') {
+    const requiresFirmenbuch = source.name === 'GISA' || source.name === 'Firmenbuch'
+    return t(requiresFirmenbuch ? 'missingFirmenbuch' : 'missingVAT')
+  }
+
+  return t('notImplemented')
 }

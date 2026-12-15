@@ -2,18 +2,40 @@
 // The session lives in an HttpOnly cookie set by the backend; JavaScript
 // never reads or stores the token.
 
+import { t } from '../i18n'
+
 const API_BASE = '/api'
 
+const detailKeys = new Map([
+  ['Incorrect email or password.', 'wrongCredentials'],
+  ['Please verify your email address before logging in.', 'emailNotVerified'],
+  ['Please verify your email.', 'emailNotVerified'],
+  ['An account or organization already exists with these details.', 'duplicateOrganization'],
+  ['Your account must be linked to an organization.', 'organizationRequired'],
+  ['Enter an Austrian VAT / UID number: ATU followed by eight digits.', 'invalidVAT'],
+  ['Enter an Austrian VAT / UID or Firmenbuch number.', 'enterIdentifier'],
+  ['Enter a valid Firmenbuch number, for example 34160k.', 'invalidFirmenbuch'],
+  ['Start date cannot be after end date.', 'invalidDateRange'],
+  ['Partner check not found.', 'checkNotFound'],
+  ['The invitation could not be sent.', 'invitationUnavailable'],
+])
+
+const statusKeys = {
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'notFound',
+  422: 'invalidRequest',
+  429: 'tooManyAttempts',
+}
+
 export class ApiError extends Error {
-  constructor(message, status) {
-    super(message)
+  constructor(messageKey, status) {
+    super(t(messageKey))
+    this.messageKey = messageKey
     this.name = 'ApiError'
     this.status = status
   }
 }
-
-const UNREACHABLE = 'The server is not available right now. Please try again later.'
-const GENERIC = 'Something went wrong. Please try again.'
 
 export async function request(path, options = {}) {
   let response
@@ -24,18 +46,18 @@ export async function request(path, options = {}) {
       ...options,
     })
   } catch {
-    throw new ApiError(UNREACHABLE, 0)
+    throw new ApiError('serverUnavailable', 0)
   }
 
   if (!response.ok) {
-    let message = response.status >= 500 ? UNREACHABLE : GENERIC
+    let messageKey = response.status >= 500 ? 'serverUnavailable' : statusKeys[response.status] ?? 'genericError'
     try {
       const data = await response.json()
-      if (typeof data.detail === 'string') message = data.detail
+      messageKey = detailKeys.get(data.detail) ?? messageKey
     } catch {
       // No JSON body (e.g. the dev proxy cannot reach the backend).
     }
-    throw new ApiError(message, response.status)
+    throw new ApiError(messageKey, response.status)
   }
 
   return response.status === 204 ? null : response.json()

@@ -3,11 +3,14 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { request } from '../api/auth'
 import { sourceFindingLabel } from '../source-findings'
+import { formatDate, t } from '../i18n'
 
+// Saved checks
 const checks = ref([])
 const loading = ref(true)
 const error = ref('')
 
+// Search and filter values
 const search = ref('')
 const dateFrom = ref('')
 const dateTo = ref('')
@@ -15,25 +18,38 @@ const overallResult = ref('')
 const initiatedByUserId = ref('')
 const historyUsers = ref([])
 
+// Display the saved check status
 function checkStatus(sources) {
   const vies = sources.find((source) => source.name === 'VIES')
+
   if (sources.some((source) => source.error?.code === 'firmenbuch_demo')) {
-    return 'Firmenbuch demo - simulated data'
+    return t('firmenbuchDemo')
   }
+
   if (vies?.status === 'checked') {
-    return vies.valid ? 'Valid VAT number' : 'Invalid VAT number'
+    return vies.valid ? t('validVatHistory') : t('invalidVatHistory')
   }
+
   if (vies?.status === 'missing_input') {
     const firmenbuch = sources.find((source) => source.name === 'Firmenbuch')
-    if (firmenbuch?.finding) return sourceFindingLabel(firmenbuch.finding, firmenbuch.name)
+
+    if (firmenbuch?.finding) {
+      return sourceFindingLabel(firmenbuch.finding, firmenbuch.name)
+    }
+
     const gisa = sources.find((source) => source.name === 'GISA')
-    if (gisa?.finding) return sourceFindingLabel(gisa.finding, gisa.name)
-    return 'Registry checks unavailable'
+
+    if (gisa?.finding) {
+      return sourceFindingLabel(gisa.finding, gisa.name)
+    }
+
+    return t('registryUnavailable')
   }
-  return vies?.status === 'unavailable' ? 'Unavailable' : 'Not yet implemented'
+
+  return vies?.status === 'unavailable' ? t('unavailable') : t('notImplemented')
 }
 
-
+// Load checks with selected filters
 async function loadChecks() {
   loading.value = true
   error.value = ''
@@ -66,13 +82,14 @@ async function loadChecks() {
 
     checks.value = await request(url)
   } catch (err) {
-    error.value = err.message
+    error.value = err.messageKey ?? 'genericError'
+    checks.value = []
   } finally {
     loading.value = false
   }
 }
 
-
+// Load users from the current organization
 async function loadHistoryUsers() {
   try {
     historyUsers.value = await request('/partner-checks/users')
@@ -81,6 +98,7 @@ async function loadHistoryUsers() {
   }
 }
 
+// Clear search and filters
 function clearFilters() {
   search.value = ''
   dateFrom.value = ''
@@ -90,106 +108,128 @@ function clearFilters() {
 
   loadChecks()
 }
+
+// Load data when the page opens
 onMounted(async () => {
-  await Promise.all([
-    loadChecks(),
-    loadHistoryUsers(),
-  ])
+  await Promise.all([loadChecks(), loadHistoryUsers()])
 })
 </script>
 
 <template>
   <main class="history-page">
-    <h1>Check history</h1>
-    <p><RouterLink to="/app">Back to workspace</RouterLink></p>
+    <h1>{{ t('checkHistory') }}</h1>
+
+    <p>
+      <RouterLink to="/app">
+        {{ t('backWorkspace') }}
+      </RouterLink>
+    </p>
+
     <section class="history-filters">
-  <h2>Search and filter checks</h2>
+      <h2>{{ t('searchChecks') }}</h2>
 
-  <form @submit.prevent="loadChecks">
-    <div class="filter-grid">
+      <form @submit.prevent="loadChecks">
+        <div class="filter-grid">
+          <!-- Search by company name or identifier -->
+          <label>
+            {{ t('companySearch') }}
+            <input
+              v-model="search"
+              type="text"
+              :placeholder="t('searchPlaceholder')"
+              maxlength="100"
+            />
+          </label>
 
-      <label>
-        Company name or identifier
-        <input
-          v-model="search"
-          type="text"
-          placeholder="Search company..."
-          maxlength="100"
-        />
-      </label>
+          <!-- Start date -->
+          <label>
+            {{ t('fromDate') }}
+            <input v-model="dateFrom" type="date" />
+          </label>
 
-      <label>
-        From date
-        <input
-          v-model="dateFrom"
-          type="date"
-        />
-      </label>
+          <!-- End date -->
+          <label>
+            {{ t('toDate') }}
+            <input v-model="dateTo" type="date" />
+          </label>
 
-      <label>
-        To date
-        <input
-          v-model="dateTo"
-          type="date"
-        />
-      </label>
+          <!-- Overall result -->
+          <label>
+            {{ t('overallResult') }}
+            <select v-model="overallResult">
+              <option value="">
+                {{ t('allResults') }}
+              </option>
+              <option value="no_findings">
+                {{ t('noFindings') }}
+              </option>
+              <option value="review_required">
+                {{ t('reviewRequired') }}
+              </option>
+              <option value="inconclusive">
+                {{ t('inconclusive') }}
+              </option>
+            </select>
+          </label>
 
-      <label>
-        Overall result
-        <select v-model="overallResult">
-          <option value="">All results</option>
-          <option value="no_findings">No findings</option>
-          <option value="review_required">Review required</option>
-          <option value="inconclusive">Inconclusive</option>
-        </select>
-      </label>
+          <!-- Initiating user -->
+          <label>
+            {{ t('initiatingUser') }}
+            <select v-model="initiatedByUserId">
+              <option value="">
+                {{ t('allUsers') }}
+              </option>
+              <option v-for="user in historyUsers" :key="user.id" :value="String(user.id)">
+                {{ user.name }}
+              </option>
+            </select>
+          </label>
+        </div>
 
-      <label>
-        Initiating user
-        <select v-model="initiatedByUserId">
-          <option value="">All users</option>
-          <option
-            v-for="user in historyUsers"
-            :key="user.id"
-            :value="String(user.id)"
-          >
-            {{ user.name }}
-          </option>
-        </select>
-      </label>
+        <div class="filter-actions">
+          <button type="submit" :disabled="loading">
+            {{ t('applyFilters') }}
+          </button>
 
-    </div>
+          <button type="button" class="clear-button" @click="clearFilters">
+            {{ t('clearFilters') }}
+          </button>
+        </div>
+      </form>
+    </section>
 
-    <div class="filter-actions">
-      <button type="submit" :disabled="loading">
-        Apply filters
-      </button>
+    <!-- Loading message -->
+    <p v-if="loading" role="status">
+      {{ t('loadingChecks') }}
+    </p>
 
-      <button type="button" class="clear-button" @click="clearFilters">
-        Clear filters
-      </button>
-    </div>
-  </form>
-</section>
+    <!-- Error message -->
+    <p v-else-if="error" role="alert">
+      {{ t(error) }}
+    </p>
 
-    <p v-if="loading" role="status">Loading checks…</p>
-    <p v-else-if="error" role="alert">{{ error }}</p>
+    <!-- Empty results -->
     <p v-else-if="!checks.length">
-  No checks found. Try changing or clearing your filters.
-</p>
+      {{ t('noChecks') }}
+    </p>
 
+    <!-- Saved checks -->
     <ul v-else>
       <li v-for="check in checks" :key="check.id">
-        <RouterLink :to="{ name: 'check-details', params: { id: check.id } }">
+        <RouterLink
+          :to="{
+            name: 'check-details',
+            params: { id: check.id },
+          }"
+        >
           {{ check.identifier }}
         </RouterLink>
-        · {{ new Date(check.checked_at).toLocaleString() }}
-        · {{ checkStatus(check.sources) }}
+
+        · {{ formatDate(check.checked_at) }} · {{ checkStatus(check.sources) }}
       </li>
     </ul>
   </main>
 </template>
-
 
 <style scoped>
 .history-page {

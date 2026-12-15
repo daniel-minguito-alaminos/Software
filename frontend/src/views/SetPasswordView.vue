@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { createPasswordClient } from '../auth/password-client'
 import { signOut } from '../auth/session'
+import { clearValidationMessage, localizeValidationMessage, t } from '../i18n'
 
 const props = defineProps({ recovery: Boolean })
 const route = useRoute()
@@ -80,7 +81,7 @@ async function savePassword() {
 
   message.value = ''
   if (password.value !== confirmation.value) {
-    message.value = 'The passwords do not match.'
+    message.value = 'passwordsDoNotMatch'
     return
   }
 
@@ -101,10 +102,10 @@ async function savePassword() {
         return
       }
       if (props.recovery && error.code === 'same_password') {
-        message.value = 'Choose a password different from your current password.'
+        message.value = 'differentPassword'
         return
       }
-      message.value = 'Could not set your password. Check the password requirements or ask for a new link.'
+      message.value = 'passwordSetupFailed'
       return
     }
     password.value = ''
@@ -114,7 +115,7 @@ async function savePassword() {
     await passwordClient.auth.signOut({ scope: 'local' })
   } catch {
     if (attempt === linkAttempt && state.value !== 'done') {
-      message.value = 'Could not set your password. Please try again.'
+      message.value = 'passwordRetryFailed'
     }
   } finally {
     submitting.value = false
@@ -125,43 +126,43 @@ async function savePassword() {
 <template>
   <main class="setup">
     <section aria-labelledby="setup-title">
-      <h1 id="setup-title">{{ recovery ? 'Set a new password' : 'Set your password' }}</h1>
+      <h1 id="setup-title">{{ t(recovery ? 'setNewPassword' : 'setPassword') }}</h1>
       <p v-if="state === 'loading'" role="status">
-        {{ recovery ? 'Opening your reset link…' : 'Opening your invitation…' }}
+        {{ t(recovery ? 'openingResetLink' : 'openingInvitation') }}
       </p>
       <p v-else-if="state === 'invalid'" role="alert">
-        {{ recovery ? 'This reset link is invalid, expired or already used.' : 'Open the invitation link sent to your email address.' }}
+        {{ t(recovery ? 'invalidResetLink' : 'invalidInvitation') }}
       </p>
       <p v-else-if="state === 'configuration-error'" role="alert">
-        {{ recovery ? 'Password reset is unavailable. Contact the team.' : 'Email verification is unavailable. Contact the team.' }}
+        {{ t(recovery ? 'resetConfigUnavailable' : 'verificationUnavailable') }}
       </p>
-      <form v-else-if="state === 'password'" @submit.prevent="savePassword">
+      <form v-else-if="state === 'password'" @input.capture="clearValidationMessage" @invalid.capture="localizeValidationMessage" @submit.prevent="savePassword">
         <p role="status">
-          {{ recovery ? `Set a new password for ${email}.` : `Email verified for ${email}.` }}
+          {{ t(recovery ? 'newPasswordForEmail' : 'emailVerified', { email }) }}
         </p>
         <label>
-          New password
+          {{ t('newPassword') }}
           <input v-model="password" type="password" autocomplete="new-password" minlength="12" required />
         </label>
         <label>
-          Repeat password
+          {{ t('repeatPassword') }}
           <input v-model="confirmation" type="password" autocomplete="new-password" minlength="12" required />
         </label>
         <button class="button" type="submit" :disabled="submitting">
-          {{ submitting ? 'Saving…' : 'Save password' }}
+          {{ t(submitting ? 'saving' : 'savePassword') }}
         </button>
       </form>
       <p v-else-if="state === 'done'" role="status">
-        {{ recovery ? 'Your password has been reset. You can now log in.' : 'Your password has been saved.' }}
+        {{ t(recovery ? 'passwordResetDone' : 'passwordSaved') }}
       </p>
-      <p v-if="message" role="alert">{{ message }}</p>
+      <p v-if="message" role="alert">{{ t(message) }}</p>
       <RouterLink v-if="recovery && state === 'invalid'" to="/forgot-password">
-        Request a new reset link
+        {{ t('requestNewResetLink') }}
       </RouterLink>
       <RouterLink v-if="recovery && !submitting" to="/login">
-        Back to login
+        {{ t('backLogin') }}
       </RouterLink>
-      <RouterLink v-else-if="!recovery" to="/">Back to home</RouterLink>
+      <RouterLink v-else-if="!recovery" to="/">{{ t('backHome') }}</RouterLink>
     </section>
   </main>
 </template>

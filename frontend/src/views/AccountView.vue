@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { registerOrganization } from '../api/auth'
 import { signIn } from '../auth/session'
+import { clearValidationMessage, localizeValidationMessage, t } from '../i18n'
 
 const props = defineProps({ register: Boolean })
 const route = useRoute()
@@ -48,7 +49,7 @@ async function submit() {
     await signIn(email.value, password.value)
     await router.replace(redirectTarget())
   } catch (err) {
-    error.value = err.message
+    error.value = err.messageKey ?? 'genericError'
     password.value = ''
   } finally {
     submitting.value = false
@@ -59,24 +60,29 @@ async function submit() {
 <template>
   <main class="account">
     <section aria-labelledby="account-title">
-      <RouterLink to="/">← Back to home</RouterLink>
-      <h1 id="account-title">{{ register ? 'Create an account' : 'Log in' }}</h1>
-      <p v-if="register">Verify your email before setting a password.</p>
+      <RouterLink to="/">← {{ t('backHome') }}</RouterLink>
 
-      <form @submit.prevent="submit" @input="clearMessages">
+      <h1 id="account-title">
+        {{ register ? t('register') : t('login') }}
+      </h1>
+
+      <p v-if="register">{{ t('verifyEmail') }}</p>
+
+      <form @input.capture="clearValidationMessage" @invalid.capture="localizeValidationMessage" @submit.prevent="submit" @input="clearMessages">
         <div v-if="register" class="names">
           <label>
-            First name
+            {{ t('firstName') }}
             <input v-model="firstName" name="firstName" autocomplete="given-name" required />
           </label>
+
           <label>
-            Last name
+            {{ t('lastName') }}
             <input v-model="lastName" name="lastName" autocomplete="family-name" required />
           </label>
         </div>
 
         <label>
-          Work email
+          {{ t('workEmail') }}
           <input
             v-model="email"
             name="email"
@@ -87,11 +93,12 @@ async function submit() {
         </label>
 
         <label v-if="register">
-          Organization number
+          {{ t('organizationNumber') }}
           <input v-model="organizationNumber" name="organizationNumber" required />
         </label>
+
         <label v-else>
-          Password
+          {{ t('password') }}
           <input
             v-model="password"
             name="password"
@@ -102,24 +109,32 @@ async function submit() {
         </label>
 
         <button class="button" type="submit" :disabled="submitting">
-          <template v-if="register">{{ submitting ? 'Sending…' : 'Continue' }}</template>
-          <template v-else>{{ submitting ? 'Logging in…' : 'Log in' }}</template>
+          <template v-if="register">
+            {{ submitting ? t('sending') : t('continue') }}
+          </template>
+          <template v-else>
+            {{ submitting ? t('loggingIn') : t('login') }}
+          </template>
         </button>
 
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error" class="error" role="alert">
+          {{ t(error) }}
+        </p>
+
         <p v-if="notice" class="notice" role="status">
-          Check your inbox for your verification link.
+          {{ t('checkInbox') }}
         </p>
       </form>
 
       <p v-if="!register" class="switch">
-        <RouterLink to="/forgot-password">Forgot password?</RouterLink>
+        <RouterLink to="/forgot-password">{{ t('forgotPassword') }}</RouterLink>
       </p>
 
       <p class="switch">
-        {{ register ? 'Already have an account?' : 'New to BizPartnerCheck?' }}
+        {{ register ? t('alreadyHaveAccount') : t('newToBizPartnerCheck') }}
+
         <RouterLink :to="register ? '/login' : '/register'">
-          {{ register ? 'Log in' : 'Create an account' }}
+          {{ register ? t('login') : t('register') }}
         </RouterLink>
       </p>
     </section>

@@ -2,13 +2,14 @@
 import { ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { createPasswordClient } from '../auth/password-client'
+import { clearValidationMessage, localizeValidationMessage, t } from '../i18n'
 
 const router = useRouter()
 const email = ref('')
 const submitting = ref(false)
 const requested = ref(false)
 const errorMessage = ref('')
-const unavailable = 'Password reset is temporarily unavailable. Please try again later.'
+const unavailable = 'resetUnavailable'
 
 async function requestReset() {
   if (submitting.value) return
@@ -29,7 +30,7 @@ async function requestReset() {
 
     if (error && error.code !== 'user_not_found') {
       errorMessage.value = error.status === 429
-        ? 'Please wait a moment before requesting another reset link.'
+        ? 'resetRateLimit'
         : unavailable
       return
     }
@@ -46,21 +47,21 @@ async function requestReset() {
 <template>
   <main class="recovery">
     <section aria-labelledby="recovery-title">
-      <h1 id="recovery-title">Reset your password</h1>
+      <h1 id="recovery-title">{{ t('resetPassword') }}</h1>
       <p v-if="requested" role="status">
-        If an account exists for that email address, you’ll receive a password reset link.
+        {{ t('resetAcknowledgement') }}
       </p>
-      <form v-else @submit.prevent="requestReset">
+      <form v-else @input.capture="clearValidationMessage" @invalid.capture="localizeValidationMessage" @submit.prevent="requestReset">
         <label>
-          Work email
+          {{ t('workEmail') }}
           <input v-model="email" name="email" type="email" autocomplete="email" required />
         </label>
         <button class="button" type="submit" :disabled="submitting">
-          {{ submitting ? 'Sending…' : 'Send reset link' }}
+          {{ t(submitting ? 'sending' : 'sendResetLink') }}
         </button>
-        <p v-if="errorMessage" role="alert">{{ errorMessage }}</p>
+        <p v-if="errorMessage" role="alert">{{ t(errorMessage) }}</p>
       </form>
-      <RouterLink to="/login">Back to login</RouterLink>
+      <RouterLink to="/login">{{ t('backLogin') }}</RouterLink>
     </section>
   </main>
 </template>

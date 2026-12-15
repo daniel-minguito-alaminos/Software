@@ -2,21 +2,28 @@
 import { currentUser } from '../auth/session'
 import VatCheck from '../VatCheck.vue'
 import { RouterLink } from 'vue-router'
+import { t } from '../i18n'
 </script>
 
 <!-- Protected application page (BIZ-32). Only reachable with a valid session. -->
+
 <template>
   <main class="app-page">
     <section aria-labelledby="app-title">
-      <h1 id="app-title">Your workspace</h1>
+      <h1 id="app-title">{{ t('yourWorkspace') }}</h1>
+
       <p>
-        Signed in as <strong>{{ currentUser?.email }}</strong>.
+        {{ t('signedInAs') }}
+        <strong>{{ currentUser?.email }}</strong
+        >.
       </p>
+
       <p>
         <RouterLink class="button outline" :to="{ name: 'check-history' }">
-         Check history
+          {{ t('checkHistory') }}
         </RouterLink>
       </p>
+
       <VatCheck />
     </section>
   </main>
