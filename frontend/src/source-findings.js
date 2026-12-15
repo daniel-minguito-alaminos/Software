@@ -34,7 +34,7 @@ export function sourceDescription(source, { saved = false } = {}) {
   if (source.error?.code === 'firmenbuch_demo') return t('firmenbuchDemo')
 
   if (source.status === 'checked') {
-    if (source.finding) return sourceFindingLabel(source.finding, source.name)
+    if (source.finding && source.name !== 'VIES') return sourceFindingLabel(source.finding, source.name)
     if (saved) return t(source.valid ? 'validVatHistory' : 'invalidVatHistory')
     return t(source.valid ? 'validVAT' : 'invalidVATResult')
   }

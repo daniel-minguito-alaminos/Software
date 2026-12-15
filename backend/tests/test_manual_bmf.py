@@ -7,6 +7,7 @@ from auth_session import get_current_user
 from main import app
 from models import Organization, PartnerCheck, User
 from partner_check_contract import PartnerSourceResult
+from partner_check_service import SOURCE_ADAPTERS
 
 
 VAT_NUMBER = "ATU12345678"
@@ -30,7 +31,7 @@ def substitute_vies(monkeypatch):
         assert vat_number == VAT_NUMBER
         return True
 
-    monkeypatch.setattr("routers.partner_checks.check_vat_number", lookup)
+    monkeypatch.setattr("partner_check_service.check_vat_number", lookup)
     monkeypatch.delenv("HFU_CALLER_UID", raising=False)
 
 
@@ -46,7 +47,12 @@ def test_manual_check_returns_and_saves_bmf_finding(signed_in_client, monkeypatc
 
     assert response.status_code == 200
     result = response.json()
-    assert result["sources"][0] == {"name": "VIES", "status": "checked", "valid": True}
+    assert result["sources"][0]["source"] == "VIES"
+    assert result["sources"][0]["checked_at"]
+    assert result["sources"][0]["valid"] is True
+    assert result["sources"][0]["finding"] == "valid"
+    assert result["completion"] == "partial"
+    assert result["overall_result"] == "review_required"
     assert result["sources"][-1]["status"] == "missing_input"
     bmf = result["sources"][1]
     assert bmf["name"] == "BMF Fake Company List"
@@ -153,7 +159,7 @@ def test_manual_check_by_firmenbuch_number_saves_registration_and_licences(
         )
 
     monkeypatch.setattr("bmf.fetch_bmf_csv", bmf_unavailable)
-    monkeypatch.setattr("routers.partner_checks.check_gisa", gisa_lookup)
+    monkeypatch.setitem(SOURCE_ADAPTERS, "GISA", gisa_lookup)
     monkeypatch.setenv("FIRMENBUCH_API_KEY", "local-test-key")
     monkeypatch.setattr("firmenbuch._fetch_extract", fb_response)
     response = signed_in_client.post("/partner-check", json={"firmenbuch_number": " 34160K "})
@@ -180,3 +186,48 @@ def test_manual_check_by_firmenbuch_number_saves_registration_and_licences(
 def test_manual_check_rejects_missing_or_malformed_identifiers(signed_in_client, inputs):
     response = signed_in_client.post("/partner-check", json=inputs)
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("adverse", "unavailable", "completion", "outcome"),
+    [
+        (False, False, "complete", "no_findings"),
+        (True, False, "complete", "review_required"),
+        (False, True, "partial", "inconclusive"),
+        (True, True, "partial", "review_required"),
+    ],
+)
+def test_manual_check_persists_shared_outcome_and_sources(
+    signed_in_client, monkeypatch, adverse, unavailable, completion, outcome,
+):
+    findings = {
+        "VIES": "invalid" if adverse else "valid", "BMF": "no_match",
+        "HFU": "listed", "Firmenbuch": "found", "GISA": "active",
+    }
+
+    def lookup(source, finding):
+        async def run(_):
+            if source == "GISA" and unavailable:
+                raise TimeoutError
+            return PartnerSourceResult(
+                source=source, status="checked", finding=finding,
+                checked_at=datetime.now(timezone.utc),
+            )
+        return run
+
+    for source, finding in findings.items():
+        monkeypatch.setitem(SOURCE_ADAPTERS, source, lookup(source, finding))
+
+    response = signed_in_client.post("/partner-check", json={"identifier": VAT_NUMBER, "firmenbuch_number": "34160k"})
+    assert response.status_code == 200
+    check = response.json()
+    assert (check["completion"], check["overall_result"]) == (completion, outcome)
+    assert [row["source"] for row in check["sources"]] == list(findings)
+    assert all(row["checked_at"] for row in check["sources"])
+    if unavailable:
+        assert check["sources"][-1]["error"]["code"] == "timeout"
+    saved = signed_in_client.get(f"/partner-checks/{check['id']}")
+    assert saved.json() == check
+    assert [row["id"] for row in signed_in_client.get(
+        "/partner-checks", params={"overall_result": outcome},
+    ).json()] == [check["id"]]

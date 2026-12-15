@@ -85,6 +85,8 @@ class PartnerCheck(SQLModel, table=True):
     )
     sources: list[dict] = Field(sa_type=JSON)
     inputs: dict[str, str | None] | None = Field(default=None, sa_type=JSON)
+    completion: str | None = Field(default=None, max_length=16)
+    overall_result: str | None = Field(default=None, max_length=32)
 
 
 class CombinedPartnerCheck(SQLModel, table=True):

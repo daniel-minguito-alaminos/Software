@@ -26,6 +26,18 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    sourceChecked: "Checked",
+    sourceMissingInput: "Missing input",
+    incompleteCheck: "Incomplete",
+    gisaInputNumber: "GISA licence number",
+    companyName: "Company name",
+    sourceNeedsAnyInput: "Provide at least one of these identifiers: {fields}.",
+    sourceNeedsInput: "Required input: {fields}.",
+    sourceRetrievedOn: "Registry lookup: {date}",
+    lookupProviderError: "The registry could not complete the lookup.",
+    lookupAdapterError: "The registry returned a response the application could not process.",
+    lookupNotConfigured: "This registry is not configured for this environment.",
+    lookupIdentityMismatch: "The registry record could not be linked to this company.",
     checkingSavedResults: "Looking for a recent saved check…",
     recentCheckFound: "Recent check found",
     recentCheckRecordedOn: "This organisation checked the company on {date}.",
@@ -281,6 +293,18 @@ const translations = {
   },
 
   de: {
+    sourceChecked: "Geprüft",
+    sourceMissingInput: "Eingabe fehlt",
+    incompleteCheck: "Unvollständig",
+    gisaInputNumber: "GISA-Gewerbeberechtigungsnummer",
+    companyName: "Firmenname",
+    sourceNeedsAnyInput: "Geben Sie mindestens eine dieser Kennungen an: {fields}.",
+    sourceNeedsInput: "Erforderliche Eingabe: {fields}.",
+    sourceRetrievedOn: "Registerabfrage: {date}",
+    lookupProviderError: "Das Register konnte die Abfrage nicht abschließen.",
+    lookupAdapterError: "Die Anwendung konnte die Antwort des Registers nicht verarbeiten.",
+    lookupNotConfigured: "Dieses Register ist für diese Umgebung nicht konfiguriert.",
+    lookupIdentityMismatch: "Der Registereintrag konnte diesem Unternehmen nicht eindeutig zugeordnet werden.",
     checkingSavedResults: "Eine kürzlich gespeicherte Prüfung wird gesucht…",
     recentCheckFound: "Kürzlich durchgeführte Prüfung gefunden",
     recentCheckRecordedOn: "Diese Organisation hat das Unternehmen am {date} geprüft.",

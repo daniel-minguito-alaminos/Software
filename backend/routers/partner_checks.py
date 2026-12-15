@@ -1,36 +1,37 @@
-import asyncio
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
-from bmf import check_bmf
 from database import get_session
-from firmenbuch import FirmenbuchDetails, check_firmenbuch
-from gisa import GisaLicence, check_gisa
-from hfu import HfuCheckDetails, check_hfu
+from firmenbuch import FirmenbuchDetails
+from gisa import GisaLicence
+from hfu import HfuCheckDetails
 from models import PartnerCheck, User
 from partner_check_contract import (
     AUSTRIAN_VAT_NUMBER_PATTERN,
+    CheckCompletion,
+    CheckOutcome,
     REVIEW_FINDINGS,
     IDENTITY_REVIEW_ERRORS,
     PartnerCheckInput,
     PartnerSourceError,
     PartnerSourceResult,
     SavedMultiSourceCheckResult,
+    SourceName,
+    summarize_source_results,
     normalize_vat_number,
 )
-from partner_check_service import get_source_timeouts, run_source
+from partner_check_service import SOURCE_ADAPTERS, collect_source_results, get_source_timeouts
 from permissions import require_org_permission
 from routers.combined_checks import read_saved_combined_check
 from routers.housekeeping import delete_checks
 from recent_partner_checks import CheckKind, RecentCheckMatch, find_recent_check
-from vies import check_vat_number
 
 router = APIRouter(tags=["partner-checks"])
 SessionDep = Annotated[Session, Depends(get_session)]
@@ -43,10 +44,11 @@ class PartnerCheckRequest(BaseModel):
 
 class SourceResult(BaseModel):
     name: str
+    source: SourceName | None = None
     status: Literal["checked", "missing_input", "unavailable", "not_implemented"]
     valid: bool | None = None
     finding: Literal[
-        "confirmed_match", "possible_match", "no_match", "listed", "not_listed",
+        "valid", "invalid", "confirmed_match", "possible_match", "no_match", "listed", "not_listed",
         "active", "inactive", "no_record", "ambiguous_match", "unknown", "found",
     ] | None = None
     checked_at: datetime | None = None
@@ -54,6 +56,7 @@ class SourceResult(BaseModel):
     firmenbuch_details: FirmenbuchDetails | None = None
     gisa_licences: list[GisaLicence] | None = None
     error: PartnerSourceError | None = None
+    details: dict[str, JsonValue] | None = None
 
 
 class PartnerCheckResult(BaseModel):
@@ -64,6 +67,8 @@ class PartnerCheckResult(BaseModel):
     organization_id: int
     checked_at: datetime
     sources: list[SourceResult]
+    completion: CheckCompletion | None = None
+    overall_result: CheckOutcome | None = None
 
 class HistoryUser(BaseModel):
     id: int
@@ -108,34 +113,20 @@ def get_overall_result(sources: list[dict]) -> str:
         return "no_findings"
 
     return "inconclusive"
-async def check_manual_vies(identifier: str | None) -> SourceResult:
-    if identifier is None:
-        return SourceResult(name="VIES", status="missing_input")
-    try:
-        valid = await check_vat_number(identifier)
-    except HTTPException as exc:
-        if exc.status_code != 503:
-            raise
-        return SourceResult(name="VIES", status="unavailable")
-    return SourceResult(name="VIES", status="checked", valid=valid)
+SOURCE_DISPLAY_NAMES = {"BMF": "BMF Fake Company List", "HFU": "HFU List"}
 
 
-def manual_source_result(name: str, result: PartnerSourceResult) -> SourceResult:
-    hfu_details = None
-    if result.source == "HFU" and result.status == "checked":
-        hfu_details = HfuCheckDetails.model_validate(result.details)
+def manual_source_result(result: PartnerSourceResult) -> SourceResult:
     details = result.details or {}
     return SourceResult(
-        name=name,
-        status=result.status,
-        finding=result.finding,
-        checked_at=result.checked_at,
-        hfu_details=hfu_details,
+        **result.model_dump(),
+        name=SOURCE_DISPLAY_NAMES.get(result.source, result.source),
+        valid=result.finding == "valid" if result.source == "VIES" and result.status == "checked" else None,
+        hfu_details=result.details if result.source == "HFU" and result.status == "checked" else None,
         firmenbuch_details=(
             details if result.source == "Firmenbuch" and "lookup_identifier" in details else None
         ),
         gisa_licences=details.get("licences") if result.source == "GISA" else None,
-        error=result.error if result.source in {"Firmenbuch", "GISA"} else None,
     )
 
 
@@ -203,28 +194,16 @@ async def check_partner(
     organization_id = require_org_permission(current_user, "run_checks")
     request = parse_check_inputs(body)
     identifier = request.vat_number
-    timeouts = get_source_timeouts()
-    vies_result, bmf_result, hfu_result, firmenbuch_result, gisa_result = await asyncio.gather(
-        check_manual_vies(identifier),
-        run_source("BMF", request, check_bmf, timeouts["BMF"]),
-        run_source("HFU", request, check_hfu, timeouts["HFU"]),
-        run_source("Firmenbuch", request, check_firmenbuch, timeouts["Firmenbuch"]),
-        run_source("GISA", request, check_gisa, timeouts["GISA"]),
-    )
-
-    sources = [
-        vies_result,
-        manual_source_result("BMF Fake Company List", bmf_result),
-        manual_source_result("HFU List", hfu_result),
-        manual_source_result("Firmenbuch", firmenbuch_result),
-        manual_source_result("GISA", gisa_result),
-    ]
+    sources = await collect_source_results(request, SOURCE_ADAPTERS, get_source_timeouts())
+    completion, overall_result = summarize_source_results(sources)
 
     check = PartnerCheck(
         identifier=identifier or request.firmenbuch_number,
         organization_id=organization_id,
         initiated_by_user_id=current_user.id,
-        sources=[source.model_dump(mode="json", exclude_none=True) for source in sources],
+        sources=[manual_source_result(source).model_dump(mode="json", exclude_none=True) for source in sources],
+        completion=completion,
+        overall_result=overall_result,
         inputs=request.model_dump(exclude_none=True),
     )
     session.add(check)
@@ -317,7 +296,7 @@ def list_partner_checks(
     if overall_result is not None:
         checks = [
             check for check in checks
-            if get_overall_result(check.sources) == overall_result
+            if (check.overall_result or get_overall_result(check.sources)) == overall_result
         ]
 
     return checks

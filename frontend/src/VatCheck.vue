@@ -1,10 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import FirmenbuchCompany from './FirmenbuchCompany.vue'
-import GisaLicences from './GisaLicences.vue'
+import CheckResults from './CheckResults.vue'
 import { request } from './api/auth'
-import { sourceDescription, sourceNameLabel } from './source-findings'
 import { formatDate, t } from './i18n'
 
 const router = useRouter()
@@ -15,10 +13,6 @@ const recentMatch = ref(null)
 const checking = computed(() => Boolean(action.value))
 const error = ref('')
 const result = ref(null)
-const hfuDetails = computed(
-  () => result.value?.sources.find((source) => source.hfu_details)?.hfu_details,
-)
-
 function clearMessages() {
   error.value = ''
   result.value = null
@@ -143,26 +137,7 @@ function openExisting() {
       </div>
     </section>
 
-    <div v-if="result" class="results" role="status">
-      <h3>{{ t('resultsFor', { identifier: result.identifier }) }}</h3>
-      <p v-if="hfuDetails?.company_name">{{ t('companyNameHFU') }} · {{ hfuDetails.company_name }}</p>
-      <p v-if="hfuDetails?.company_address">{{ t('companyAddressHFU') }} · {{ hfuDetails.company_address }}</p>
-      <dl>
-        <div v-for="source in result.sources" :key="source.name" class="source">
-          <dt>{{ sourceNameLabel(source.name) }}</dt>
-          <dd>{{ sourceDescription(source) }}</dd>
-          <dd v-if="source.firmenbuch_details?.company">
-            <FirmenbuchCompany :company="source.firmenbuch_details.company" />
-          </dd>
-          <dd v-if="source.gisa_licences?.length">
-            <GisaLicences :licences="source.gisa_licences" />
-          </dd>
-          <dd v-if="(source.name === 'HFU List' || source.name === 'Firmenbuch') && source.checked_at">
-            {{ t('checkedOn', { date: formatDate(source.checked_at) }) }}
-          </dd>
-        </div>
-      </dl>
-    </div>
+    <CheckResults v-if="result" :check="result" />
   </section>
 </template>
 
@@ -180,7 +155,7 @@ h2 {
   margin: 0 0 16px;
 }
 
-form, dl {
+form {
   display: grid;
   gap: 10px;
 }
@@ -193,7 +168,7 @@ input {
   font: inherit;
 }
 
-.results, .vat-check p {
+.vat-check p {
   margin: 16px 0 0;
 }
 
@@ -208,16 +183,4 @@ input {
   color: #8a1c1c;
 }
 
-.source {
-  padding-top: 10px;
-  border-top: 1px solid #c6d9ee;
-}
-
-dt {
-  font-weight: 600;
-}
-
-dd {
-  margin: 2px 0 0;
-}
 </style>

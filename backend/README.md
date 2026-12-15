@@ -92,3 +92,9 @@ Organization Admins can open **Check history → Manage saved checks**, select m
 The WebApp checks for a matching saved result from the past 24 hours before calling the manual-check endpoint. The most recent match across manual and API checks is limited to the signed-in user's organization. It must share a validated VAT/UID or Firmenbuch number with the submitted request and must have no conflicting stable identifier. Manual checks created before the migration are matched using their stored primary identifier.
 
 Opening the recent result reads the stored evidence and revalidates the match against the submitted identifiers and the organization. Request Users can reuse the matching result without accessing the general check history. Running a new check deliberately makes a separate request and stores a separate record. Apply Alembic revision `0006_manual_check_inputs` before running the updated backend.
+
+### BIZ-38 combined registry results
+
+The browser and REST API run eligible VIES, BMF, HFU, Firmenbuch and GISA adapters through the same orchestration and outcome rules. Every source remains visible. Missing identifiers skip only the affected sources. Failed or timed-out lookups retain an unavailable status and reason without discarding other results. The check is complete only when all five sources return checked results. Adverse or identity-review findings take precedence for the overall result. Otherwise incomplete results are inconclusive, and complete results without findings show no findings.
+
+The browser retains its existing integer check IDs. Both browser and API checks persist their original results and summaries. Older browser records have no recorded summary and continue to reopen with their original source details. Apply Alembic revision `0007_manual_check_summary` for the new manual summary columns.

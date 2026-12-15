@@ -13,14 +13,17 @@ def test_request_user_can_open_matching_check_or_run_fresh(client, session, team
     sign_in(client, team["request_user"])
     lookup = AsyncMock(return_value=True)
 
-    async def missing_input(source, *args):
+    async def bmf_unavailable(_):
         return PartnerSourceResult(
-            source=source, status="missing_input", finding=None, checked_at=None,
-            error={"code": "missing_input", "message": "fixture"},
+            source="BMF", status="unavailable", finding=None, checked_at=None,
+            error={"code": "provider_error", "message": "fixture"},
         )
 
-    monkeypatch.setattr("routers.partner_checks.check_vat_number", lookup)
-    monkeypatch.setattr("routers.partner_checks.run_source", missing_input)
+    from partner_check_service import SOURCE_ADAPTERS
+
+    monkeypatch.setattr("partner_check_service.check_vat_number", lookup)
+    monkeypatch.delenv("HFU_CALLER_UID", raising=False)
+    monkeypatch.setitem(SOURCE_ADAPTERS, "BMF", bmf_unavailable)
     own_id = team["own_check"].id
     foreign_id = team["other_check"].id
     organization_id = team["request_user"].organization_id

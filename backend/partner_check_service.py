@@ -129,17 +129,25 @@ async def run_source(
         return unavailable_source(source, "adapter_error", "The source lookup failed.", attempted_at)
 
 
-async def run_combined_check(
+async def collect_source_results(
     request: PartnerCheckInput,
     adapters: Mapping[SourceName, SourceAdapter],
     timeouts: Mapping[SourceName, float],
-) -> MultiSourceCheckResult:
+) -> list[PartnerSourceResult]:
     missing = missing_source_inputs(request)
     eligible = [source for source in SOURCE_FIELDS if source not in missing]
     checked = await asyncio.gather(*(
         run_source(source, request, adapters.get(source), timeouts[source]) for source in eligible
     ))
     results = {**missing, **{result.source: result for result in checked}}
-    sources = [results[source] for source in SOURCE_FIELDS]
+    return [results[source] for source in SOURCE_FIELDS]
+
+
+async def run_combined_check(
+    request: PartnerCheckInput,
+    adapters: Mapping[SourceName, SourceAdapter],
+    timeouts: Mapping[SourceName, float],
+) -> MultiSourceCheckResult:
+    sources = await collect_source_results(request, adapters, timeouts)
     completion, outcome = summarize_source_results(sources)
     return MultiSourceCheckResult(id=uuid4(), completion=completion, overall_result=outcome, sources=sources)

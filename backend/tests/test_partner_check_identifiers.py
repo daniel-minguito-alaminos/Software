@@ -49,7 +49,7 @@ def test_malformed_identifiers_report_the_affected_field(field, value):
     ("path", "field", "vat_number", "adapter"),
     [
         ("/checks/vat", "vat_number", "ATU?", "main.check_vat_number"),
-        ("/partner-check", "identifier", "ATU12345", "routers.partner_checks.check_vat_number"),
+        ("/partner-check", "identifier", "ATU12345", "partner_check_service.check_vat_number"),
     ],
 )
 def test_existing_vat_routes_reject_bad_input_before_lookup(client, monkeypatch, path, field, vat_number, adapter):
