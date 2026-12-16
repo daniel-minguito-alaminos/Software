@@ -33,11 +33,12 @@ const statusKeys = {
 }
 
 export class ApiError extends Error {
-  constructor(messageKey, status) {
+  constructor(messageKey, status, validationFields = []) {
     super(t(messageKey))
     this.messageKey = messageKey
     this.name = 'ApiError'
     this.status = status
+    this.validationFields = validationFields
   }
 }
 
@@ -55,13 +56,20 @@ export async function request(path, options = {}) {
 
   if (!response.ok) {
     let messageKey = response.status >= 500 ? 'serverUnavailable' : statusKeys[response.status] ?? 'genericError'
+    let validationFields = []
     try {
       const data = await response.json()
       messageKey = detailKeys.get(data.detail) ?? messageKey
+      if (response.status === 422 && Array.isArray(data.detail)) {
+        const fields = data.detail.map((issue) => issue?.loc)
+        validationFields = fields
+          .filter((loc) => Array.isArray(loc) && loc[0] === 'body' && typeof loc[1] === 'string')
+          .map((loc) => loc[1])
+      }
     } catch {
       // No JSON body (e.g. the dev proxy cannot reach the backend).
     }
-    throw new ApiError(messageKey, response.status)
+    throw new ApiError(messageKey, response.status, validationFields)
   }
 
   return response.status === 204 ? null : response.json()

@@ -1,10 +1,10 @@
 import re
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError, field_validator, model_validator
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
@@ -20,12 +20,12 @@ from partner_check_contract import (
     REVIEW_FINDINGS,
     IDENTITY_REVIEW_ERRORS,
     PartnerCheckInput,
+    PartnerIdentifiers,
     PartnerSourceError,
     PartnerSourceResult,
     SavedMultiSourceCheckResult,
     SourceName,
     summarize_source_results,
-    normalize_vat_number,
 )
 from partner_check_service import SOURCE_ADAPTERS, bind_bmf_dataset, collect_source_results, get_source_timeouts
 from permissions import require_org_permission
@@ -37,9 +37,49 @@ router = APIRouter(tags=["partner-checks"])
 SessionDep = Annotated[Session, Depends(get_session)]
 
 
+def get_check_organization(current_user: CurrentUser) -> int:
+    return require_org_permission(current_user, "run_checks")
+
+
+CheckOrganization = Annotated[int, Depends(get_check_organization)]
+
+
 class PartnerCheckRequest(BaseModel):
     identifier: str | None = None
     firmenbuch_number: str | None = None
+
+    @field_validator("identifier")
+    @classmethod
+    def validate_uid(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        message = "Enter an Austrian VAT / UID number: ATU followed by eight digits."
+        try:
+            uid = PartnerIdentifiers(vat_number=value).vat_number
+        except ValidationError as exc:
+            raise ValueError(message) from exc
+        if uid is None or not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, uid):
+            raise ValueError(message)
+        return uid
+
+    @field_validator("firmenbuch_number")
+    @classmethod
+    def validate_firmenbuch(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        try:
+            return PartnerIdentifiers(firmenbuch_number=value).firmenbuch_number
+        except ValidationError as exc:
+            raise ValueError("Enter a valid Firmenbuch number, for example 34160k.") from exc
+
+    @model_validator(mode="after")
+    def require_identifier(self) -> Self:
+        if self.identifier is None and self.firmenbuch_number is None:
+            raise ValueError("Enter an Austrian VAT / UID or Firmenbuch number.")
+        return self
+
+    def to_check_input(self) -> PartnerCheckInput:
+        return PartnerCheckInput(vat_number=self.identifier, firmenbuch_number=self.firmenbuch_number)
 
 
 class SourceResult(BaseModel):
@@ -130,27 +170,6 @@ def manual_source_result(result: PartnerSourceResult) -> SourceResult:
     )
 
 
-def parse_check_inputs(body: PartnerCheckRequest) -> PartnerCheckInput:
-    identifier = normalize_vat_number(body.identifier) if body.identifier is not None else None
-
-    if identifier is not None and not re.fullmatch(AUSTRIAN_VAT_NUMBER_PATTERN, identifier):
-        raise HTTPException(
-            status_code=422,
-            detail="Enter an Austrian VAT / UID number: ATU followed by eight digits.",
-        )
-
-    if identifier is None and body.firmenbuch_number is None:
-        raise HTTPException(status_code=422, detail="Enter an Austrian VAT / UID or Firmenbuch number.")
-
-    try:
-        return PartnerCheckInput(vat_number=identifier, firmenbuch_number=body.firmenbuch_number)
-    except ValidationError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail="Enter a valid Firmenbuch number, for example 34160k.",
-        ) from exc
-
-
 class RecentCheckResponse(BaseModel):
     match: RecentCheckMatch | None
 
@@ -161,9 +180,8 @@ class OpenRecentCheckRequest(PartnerCheckRequest):
 
 
 @router.post("/partner-check/recent", response_model=RecentCheckResponse)
-def preview_recent_check(body: PartnerCheckRequest, current_user: CurrentUser, session: SessionDep):
-    organization_id = require_org_permission(current_user, "run_checks")
-    return RecentCheckResponse(match=find_recent_check(session, organization_id, parse_check_inputs(body)))
+def preview_recent_check(body: PartnerCheckRequest, organization_id: CheckOrganization, session: SessionDep):
+    return RecentCheckResponse(match=find_recent_check(session, organization_id, body.to_check_input()))
 
 
 @router.post(
@@ -171,9 +189,8 @@ def preview_recent_check(body: PartnerCheckRequest, current_user: CurrentUser, s
     response_model=PartnerCheckResult | SavedMultiSourceCheckResult,
     response_model_exclude_none=True,
 )
-def open_recent_check(body: OpenRecentCheckRequest, current_user: CurrentUser, session: SessionDep):
-    organization_id = require_org_permission(current_user, "run_checks")
-    match = find_recent_check(session, organization_id, parse_check_inputs(body))
+def open_recent_check(body: OpenRecentCheckRequest, organization_id: CheckOrganization, session: SessionDep):
+    match = find_recent_check(session, organization_id, body.to_check_input())
     if match is None or match.kind != body.kind or match.id != body.id:
         raise HTTPException(status_code=404, detail="Partner check not found.")
     if isinstance(match.id, UUID):
@@ -189,10 +206,10 @@ def open_recent_check(body: OpenRecentCheckRequest, current_user: CurrentUser, s
 async def check_partner(
     body: PartnerCheckRequest,
     current_user: CurrentUser,
+    organization_id: CheckOrganization,
     session: SessionDep,
 ):
-    organization_id = require_org_permission(current_user, "run_checks")
-    request = parse_check_inputs(body)
+    request = body.to_check_input()
     identifier = request.vat_number
     sources = await collect_source_results(
         request, bind_bmf_dataset(session, SOURCE_ADAPTERS), get_source_timeouts(),

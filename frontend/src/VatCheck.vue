@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CheckResults from './CheckResults.vue'
 import { request } from './api/auth'
@@ -13,7 +13,11 @@ const recentMatch = ref(null)
 const checking = computed(() => Boolean(action.value))
 const error = ref('')
 const result = ref(null)
-function clearMessages() {
+const fieldErrors = reactive({ identifier: '', firmenbuch_number: '' })
+const fieldMessages = { identifier: 'invalidVAT', firmenbuch_number: 'invalidFirmenbuch' }
+
+function clearMessages(field) {
+  if (field) fieldErrors[field] = ''
   error.value = ''
   result.value = null
   recentMatch.value = null
@@ -23,24 +27,21 @@ async function checkPartner() {
   if (checking.value || recentMatch.value) return
   clearMessages()
 
-  const identifier = vatNumber.value.replace(/\s/g, '').toUpperCase()
-  const firmenbuch = firmenbuchNumber.value.trim().toLowerCase()
+  const identifier = vatNumber.value.replace(/\s/g, '')
+  const firmenbuch = firmenbuchNumber.value.trim()
+  fieldErrors.identifier = identifier && !/^ATU[0-9]{8}$/i.test(identifier) ? fieldMessages.identifier : ''
+  fieldErrors.firmenbuch_number = firmenbuch && !/^[0-9]{1,6}[a-z]$/i.test(firmenbuch)
+    ? fieldMessages.firmenbuch_number
+    : ''
   if (!identifier && !firmenbuch) {
     error.value = 'enterIdentifier'
     return
   }
-  if (identifier && !/^ATU[0-9]{8}$/.test(identifier)) {
-    error.value = 'invalidVAT'
-    return
-  }
-  if (firmenbuch && !/^[0-9]{1,6}[a-z]$/.test(firmenbuch)) {
-    error.value = 'invalidFirmenbuch'
-    return
-  }
+  if (fieldErrors.identifier || fieldErrors.firmenbuch_number) return
 
   const inputs = {
-    identifier: identifier || null,
-    firmenbuch_number: firmenbuch || null,
+    identifier: identifier.toUpperCase() || null,
+    firmenbuch_number: firmenbuch.toLowerCase() || null,
   }
   action.value = 'lookup'
   try {
@@ -62,6 +63,17 @@ function post(path, body) {
 }
 
 function showCheckError(err) {
+  if (err.status === 422) {
+    for (const [field, message] of Object.entries(fieldMessages)) {
+      if (err.validationFields?.includes(field) || err.messageKey === message) {
+        fieldErrors[field] = message
+      }
+    }
+    if (fieldErrors.identifier || fieldErrors.firmenbuch_number) {
+      recentMatch.value = null
+      return
+    }
+  }
   error.value = err.status === 401 ? 'sessionExpired' : err.messageKey ?? 'genericError'
 }
 
@@ -101,10 +113,14 @@ function openExisting() {
         type="text"
         placeholder="ATU12345678"
         autocomplete="off"
-        aria-describedby="partner-check-inputs"
+        :aria-describedby="fieldErrors.identifier ? 'partner-check-inputs vat-number-error' : 'partner-check-inputs'"
+        :aria-invalid="fieldErrors.identifier ? 'true' : undefined"
         :disabled="checking"
-        @input="clearMessages"
+        @input="clearMessages('identifier')"
       />
+      <p v-if="fieldErrors.identifier" id="vat-number-error" class="error field-error" role="alert">
+        {{ t(fieldErrors.identifier) }}
+      </p>
       <label for="firmenbuch-number">{{ t('firmenbuchNumber') }}</label>
       <input
         id="firmenbuch-number"
@@ -112,10 +128,14 @@ function openExisting() {
         type="text"
         placeholder="34160k"
         autocomplete="off"
-        aria-describedby="partner-check-inputs"
+        :aria-describedby="fieldErrors.firmenbuch_number ? 'partner-check-inputs firmenbuch-number-error' : 'partner-check-inputs'"
+        :aria-invalid="fieldErrors.firmenbuch_number ? 'true' : undefined"
         :disabled="checking"
-        @input="clearMessages"
+        @input="clearMessages('firmenbuch_number')"
       />
+      <p v-if="fieldErrors.firmenbuch_number" id="firmenbuch-number-error" class="error field-error" role="alert">
+        {{ t(fieldErrors.firmenbuch_number) }}
+      </p>
       <button class="button" type="submit" :disabled="checking || !!recentMatch">
         {{ t(checking ? 'checking' : 'runCheck') }}
       </button>
@@ -181,6 +201,14 @@ input {
 
 .error {
   color: #8a1c1c;
+}
+
+.vat-check .field-error {
+  margin: 0;
+}
+
+input[aria-invalid='true'] {
+  border-color: #8a1c1c;
 }
 
 </style>

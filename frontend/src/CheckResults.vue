@@ -61,9 +61,12 @@ function needsReview(source) {
 function explanation(source) {
   const fields = source.details?.missing_fields ?? source.details?.any_of_fields
   if (source.status === 'missing_input' && fields?.length) {
-    return t(source.details.any_of_fields ? 'sourceNeedsAnyInput' : 'sourceNeedsInput', {
-      fields: fields.map((field) => t(inputLabels[field] ?? field)).join(', '),
-    })
+    const formFields = Number.isInteger(props.check.id)
+      ? fields.filter((field) => field === 'vat_number' || field === 'firmenbuch_number')
+      : fields
+    const displayed = formFields.length ? formFields : fields
+    const label = source.details.any_of_fields && displayed.length > 1 ? 'sourceNeedsAnyInput' : 'sourceNeedsInput'
+    return t(label, { fields: displayed.map((field) => t(inputLabels[field] ?? field)).join(', ') })
   }
   if (source.status === 'unavailable' && errorLabels[source.error?.code]) {
     return t(errorLabels[source.error.code])

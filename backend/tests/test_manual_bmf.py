@@ -229,3 +229,38 @@ def test_manual_check_persists_shared_outcome_and_sources(
     assert [row["id"] for row in signed_in_client.get(
         "/partner-checks", params={"overall_result": outcome},
     ).json()] == [check["id"]]
+
+
+@pytest.mark.parametrize("path", ["/partner-check/recent", "/partner-check"])
+@pytest.mark.parametrize(
+    ("body", "field_locations"),
+    [
+        ({}, {("body",)}),
+        ({"identifier": "  ", "firmenbuch_number": ""}, {("body",)}),
+        ({"identifier": "DE123456789", "firmenbuch_number": "34160k"}, {("body", "identifier")}),
+        ({"identifier": VAT_NUMBER, "firmenbuch_number": "not-a-number"}, {("body", "firmenbuch_number")}),
+        ({"identifier": "ATU123", "firmenbuch_number": "abc"}, {("body", "identifier"), ("body", "firmenbuch_number")}),
+        ({"firmenbuch_number": "34160K"}, {("body", "firmenbuch_number")}),
+    ],
+)
+def test_invalid_manual_identifiers_report_affected_fields(signed_in_client, monkeypatch, path, body, field_locations):
+    async def must_not_run(_):
+        pytest.fail("Malformed input must not reach any registry")
+
+    for source in SOURCE_ADAPTERS:
+        monkeypatch.setitem(SOURCE_ADAPTERS, source, must_not_run)
+
+    response = signed_in_client.post(path, json=body)
+    assert response.status_code == 422
+    assert {tuple(issue["loc"]) for issue in response.json()["detail"]} == field_locations
+
+
+@pytest.mark.parametrize("body", [
+    {"identifier": " atu 12345678 ", "firmenbuch_number": " "},
+    {"identifier": "", "firmenbuch_number": " 34160K "},
+    {"identifier": VAT_NUMBER, "firmenbuch_number": "34160k"},
+])
+def test_manual_preview_accepts_one_or_both_identifiers(signed_in_client, body):
+    response = signed_in_client.post("/partner-check/recent", json=body)
+    assert response.status_code == 200
+    assert response.json() == {"match": None}

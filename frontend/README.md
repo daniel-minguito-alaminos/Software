@@ -37,3 +37,7 @@ email from your Supabase project's mail configuration.
 New and reopened results display recorded times in the Austrian time zone (Europe/Vienna), with an explicit zone suffix. The BMF reference-data retrieval time is shown separately, including when reopening a record that contains the earlier dataset timestamp field. Failed lookups with a recorded time are labelled as attempts. Skipped lookups and missing times show **Not available**.
 
 Run `node --test tests/registry-timestamps.test.mjs` from the frontend folder.
+
+### BIZ-69 manual check validation
+
+The workspace accepts an Austrian VAT/UID number, a Firmenbuch number, or both. Leaving both empty shows a form message. An invalid value shows an example next to that input and prevents the lookup. Structured API validation errors appear beside the matching input. The submitted text stays visible so users can correct it. Missing registry input is shown with the eligible results and identifies the relevant field in the manual form.
