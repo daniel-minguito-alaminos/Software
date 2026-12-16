@@ -26,10 +26,14 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    timestampUnavailable: 'Not available',
+    checkRecordedAt: 'Check recorded at: {date}',
+    lookupCheckedAt: 'Checked at: {date}',
+    lookupAttemptedAt: 'Lookup attempted at: {date}',
+    referenceDataRetrievedAt: 'Reference data retrieved at: {date}',
     bmfDatasetMissing: 'No validated BMF list has been imported yet.',
     bmfDatasetInvalid: 'The stored BMF list could not be used.',
     bmfDatasetStale: 'List older than 24 hours',
-    bmfDatasetImportedOn: 'BMF list imported: {date}',
     sourceChecked: "Checked",
     sourceMissingInput: "Missing input",
     incompleteCheck: "Incomplete",
@@ -37,7 +41,6 @@ const translations = {
     companyName: "Company name",
     sourceNeedsAnyInput: "Provide at least one of these identifiers: {fields}.",
     sourceNeedsInput: "Required input: {fields}.",
-    sourceRetrievedOn: "Registry lookup: {date}",
     lookupProviderError: "The registry could not complete the lookup.",
     lookupAdapterError: "The registry returned a response the application could not process.",
     lookupNotConfigured: "This registry is not configured for this environment.",
@@ -297,10 +300,14 @@ const translations = {
   },
 
   de: {
+    timestampUnavailable: 'Nicht verfügbar',
+    checkRecordedAt: 'Prüfung gespeichert am: {date}',
+    lookupCheckedAt: 'Geprüft am: {date}',
+    lookupAttemptedAt: 'Abfrage versucht am: {date}',
+    referenceDataRetrievedAt: 'Referenzdaten abgerufen am: {date}',
     bmfDatasetMissing: 'Es wurde noch keine validierte BMF-Liste importiert.',
     bmfDatasetInvalid: 'Die gespeicherte BMF-Liste konnte nicht verwendet werden.',
     bmfDatasetStale: 'Liste älter als 24 Stunden',
-    bmfDatasetImportedOn: 'Import der BMF-Liste: {date}',
     sourceChecked: "Geprüft",
     sourceMissingInput: "Eingabe fehlt",
     incompleteCheck: "Unvollständig",
@@ -308,7 +315,6 @@ const translations = {
     companyName: "Firmenname",
     sourceNeedsAnyInput: "Geben Sie mindestens eine dieser Kennungen an: {fields}.",
     sourceNeedsInput: "Erforderliche Eingabe: {fields}.",
-    sourceRetrievedOn: "Registerabfrage: {date}",
     lookupProviderError: "Das Register konnte die Abfrage nicht abschließen.",
     lookupAdapterError: "Die Anwendung konnte die Antwort des Registers nicht verarbeiten.",
     lookupNotConfigured: "Dieses Register ist für diese Umgebung nicht konfiguriert.",

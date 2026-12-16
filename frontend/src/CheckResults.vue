@@ -2,11 +2,21 @@
 import { computed } from 'vue'
 import FirmenbuchCompany from './FirmenbuchCompany.vue'
 import GisaLicences from './GisaLicences.vue'
-import { formatDate, t } from './i18n'
+import { language, t } from './i18n'
+import { formatRegistryTimestamp, registryTimestamps } from './registry-timestamps'
 import { sourceDescription, sourceNameLabel } from './source-findings'
 
 const props = defineProps({ check: { type: Object, required: true } })
 const hfu = computed(() => props.check.sources.find((source) => source.hfu_details)?.hfu_details)
+const rows = computed(() => props.check.sources.map((source) => ({
+  source,
+  timing: registryTimestamps(source),
+})))
+
+function displayTime(value) {
+  const locale = language.value === 'de-DE' ? 'de-DE' : 'en-GB'
+  return formatRegistryTimestamp(value, locale) ?? t('timestampUnavailable')
+}
 
 const overallLabels = {
   no_findings: 'noFindings',
@@ -65,7 +75,7 @@ function explanation(source) {
 <template>
   <section class="check-results">
     <h2>{{ t('resultsFor', { identifier: check.identifier }) }}</h2>
-    <p>{{ t('checkedOn', { date: formatDate(check.checked_at) }) }}</p>
+    <p>{{ t('checkRecordedAt', { date: displayTime(check.checked_at) }) }}</p>
 
     <p v-if="check.overall_result" class="summary" :class="{ review: check.overall_result === 'review_required' }">
       <strong>{{ t('overallResult') }} · {{ t(overallLabels[check.overall_result]) }}</strong>
@@ -76,7 +86,7 @@ function explanation(source) {
     <p v-if="hfu?.company_address">{{ t('companyAddressHFU') }} · {{ hfu.company_address }}</p>
 
     <dl>
-      <div v-for="source in check.sources" :key="source.name" class="source">
+      <div v-for="{ source, timing } in rows" :key="source.name" class="source">
         <dt>
           {{ sourceNameLabel(source.name) }}
           <span class="status" :class="source.status">{{ t(sourceStatusLabels[source.status]) }}</span>
@@ -84,9 +94,9 @@ function explanation(source) {
           <span v-if="source.details?.dataset_stale" class="status review">{{ t('bmfDatasetStale') }}</span>
         </dt>
         <dd>{{ explanation(source) }}</dd>
-        <dd v-if="source.checked_at">{{ t('sourceRetrievedOn', { date: formatDate(source.checked_at) }) }}</dd>
-        <dd v-if="source.details?.dataset_imported_at">
-          {{ t('bmfDatasetImportedOn', { date: formatDate(source.details.dataset_imported_at) }) }}
+        <dd>{{ t(timing.lookupLabel, { date: displayTime(timing.lookupTime) }) }}</dd>
+        <dd v-if="timing.showReference">
+          {{ t('referenceDataRetrievedAt', { date: displayTime(timing.referenceTime) }) }}
         </dd>
         <dd v-if="source.firmenbuch_details?.company">
           <FirmenbuchCompany :company="source.firmenbuch_details.company" />

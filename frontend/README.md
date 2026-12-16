@@ -31,3 +31,9 @@ new password, then try logging in with the old and new passwords. Open the same
 email link again and check that the page offers to request a new link. Repeat with
 an expired link and an unregistered email address. Use an inbox that can receive
 email from your Supabase project's mail configuration.
+
+### BIZ-68 registry timestamps
+
+New and reopened results display recorded times in the Austrian time zone (Europe/Vienna), with an explicit zone suffix. The BMF reference-data retrieval time is shown separately, including when reopening a record that contains the earlier dataset timestamp field. Failed lookups with a recorded time are labelled as attempts. Skipped lookups and missing times show **Not available**.
+
+Run `node --test tests/registry-timestamps.test.mjs` from the frontend folder.
