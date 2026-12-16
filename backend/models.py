@@ -89,6 +89,16 @@ class PartnerCheck(SQLModel, table=True):
     overall_result: str | None = Field(default=None, max_length=32)
 
 
+class PartnerCheckReview(SQLModel, table=True):
+    __tablename__ = "partner_check_reviews"
+
+    check_id: int = Field(primary_key=True, foreign_key="partner_checks.id", ondelete="CASCADE")
+    internal_reference: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=2000)
+    updated_by_user_id: int = Field(foreign_key="users.id")
+    updated_at: datetime = Field(default_factory=_utc_now, sa_type=DateTime(timezone=True))
+
+
 class CombinedPartnerCheck(SQLModel, table=True):
     __tablename__ = "combined_partner_checks"
     __table_args__ = (

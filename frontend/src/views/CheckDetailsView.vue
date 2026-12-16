@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import CheckResults from '../CheckResults.vue'
+import CheckReview from '../CheckReview.vue'
 import { request } from '../api/auth'
 import { language, t } from '../i18n'
 
@@ -100,6 +101,7 @@ onMounted(async () => {
         <p v-if="exportError" role="alert">{{ t(exportError) }}</p>
       </div>
       <CheckResults :check="check" />
+      <CheckReview v-if="!recent" :key="check.id" :check-id="check.id" />
     </template>
   </main>
 </template>

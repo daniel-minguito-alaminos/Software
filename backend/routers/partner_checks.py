@@ -5,6 +5,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError, field_validator, model_validator
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
@@ -13,7 +16,7 @@ from database import get_session
 from firmenbuch import FirmenbuchDetails
 from gisa import GisaLicence
 from hfu import HfuCheckDetails
-from models import PartnerCheck, User
+from models import PartnerCheck, PartnerCheckReview, User
 from partner_check_contract import (
     AUSTRIAN_VAT_NUMBER_PATTERN,
     CheckCompletion,
@@ -367,6 +370,59 @@ def download_partner_check_report(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+class ReviewInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    internal_reference: str | None = Field(default=None, max_length=120)
+    note: str | None = Field(default=None, max_length=2000)
+
+
+class ReviewResult(ReviewInput):
+    model_config = ConfigDict(from_attributes=True)
+
+    updated_at: datetime | None = None
+
+
+@router.get("/partner-checks/{check_id}/review", response_model=ReviewResult)
+def read_partner_check_review(check_id: int, current_user: CurrentUser, session: SessionDep) -> ReviewResult:
+    organization_id = require_org_permission(current_user, "review_checks")
+    read_saved_manual_check(check_id, organization_id, session)
+    review = session.get(PartnerCheckReview, check_id)
+    return ReviewResult.model_validate(review) if review else ReviewResult()
+
+
+@router.put("/partner-checks/{check_id}/review", response_model=ReviewResult)
+def save_partner_check_review(
+    check_id: int, body: ReviewInput, current_user: CurrentUser, session: SessionDep,
+) -> ReviewResult:
+    organization_id = require_org_permission(current_user, "review_checks")
+    read_saved_manual_check(check_id, organization_id, session)
+
+    fields = {
+        "internal_reference": body.internal_reference or None,
+        "note": body.note or None,
+        "updated_by_user_id": current_user.id,
+        "updated_at": datetime.now(timezone.utc),
+    }
+    insert = sqlite_insert if session.get_bind().dialect.name == "sqlite" else postgres_insert
+    statement = (
+        insert(PartnerCheckReview)
+        .values(check_id=check_id, **fields)
+        .on_conflict_do_update(index_elements=[PartnerCheckReview.check_id], set_=fields)
+        .returning(PartnerCheckReview)
+    )
+    try:
+        review = session.execute(statement).scalar_one()
+        result = ReviewResult.model_validate(review)
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        # The selected check may have been deleted by housekeeping while saving.
+        read_saved_manual_check(check_id, organization_id, session)
+        raise
+    return result
 
 
 class DeletePartnerChecksRequest(BaseModel):

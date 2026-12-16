@@ -26,6 +26,13 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    checkReviewHeading: 'Internal review',
+    checkInternalReference: 'Internal reference',
+    checkReviewNote: 'Review note',
+    saveCheckReview: 'Save review',
+    checkReviewSaved: 'Review saved.',
+    checkReviewUpdatedAt: 'Last saved: {date}',
+    reloadCheckReview: 'Reload review',
     exportCheckReport: 'Export check report (PDF)',
     exportingCheckReport: 'Preparing report…',
     timestampUnavailable: 'Not available',
@@ -302,6 +309,13 @@ const translations = {
   },
 
   de: {
+    checkReviewHeading: 'Interne Überprüfung',
+    checkInternalReference: 'Interne Referenz',
+    checkReviewNote: 'Prüfnotiz',
+    saveCheckReview: 'Überprüfung speichern',
+    checkReviewSaved: 'Überprüfung gespeichert.',
+    checkReviewUpdatedAt: 'Zuletzt gespeichert: {date}',
+    reloadCheckReview: 'Überprüfung neu laden',
     exportCheckReport: 'Prüfbericht exportieren (PDF)',
     exportingCheckReport: 'Prüfbericht wird erstellt…',
     timestampUnavailable: 'Nicht verfügbar',

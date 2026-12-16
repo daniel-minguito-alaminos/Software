@@ -45,3 +45,7 @@ The workspace accepts an Austrian VAT/UID number, a Firmenbuch number, or both. 
 ### Export a saved WebApp check (FR-23)
 
 Open a saved check in **Check history** and choose **Export check report (PDF)**. The report uses the selected interface language and recorded timestamps in the Austrian time zone. It includes the submitted identifiers, original summary, individual registry results and separate BMF reference-data time. Earlier check records display unavailable values for fields they did not capture.
+
+### Internal review of a saved WebApp check (FR-44)
+
+From **Check history**, a Review User or Organization Admin can save one shared internal reference and one shared review note per check in **Internal review**. These fields can be edited or cleared without changing the recorded findings. The report contains the original evidence and the review stays in the workspace. Deleting a check also deletes its review.

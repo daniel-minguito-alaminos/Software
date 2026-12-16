@@ -173,6 +173,13 @@ def test_postgres_upgrade_reads_legacy_and_combined_checks_and_rolls_back(migrat
         assert response.json()["organization_id"] == organization_id
         assert datetime.fromisoformat(response.json()["checked_at"]) == CHECKED_AT
 
+        review_path = f"/partner-checks/{legacy_id}/review"
+        assert client.put(review_path, json={"internal_reference": "PROJECT-42", "note": "Check licence"}).status_code == 200
+        updated_review = client.put(review_path, json={"internal_reference": "PROJECT-43", "note": "Follow up"})
+        assert updated_review.status_code == 200
+        assert client.get(review_path).json() == updated_review.json()
+        assert client.get(f"/partner-checks/{legacy_id}").json() == response.json()
+
         inputs = {
             "vat_number": VAT_NUMBER,
             "company_name": "Example GmbH",
