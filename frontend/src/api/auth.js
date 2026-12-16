@@ -42,7 +42,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, options = {}) {
+export async function request(path, { responseType, ...options } = {}) {
   let response
   try {
     response = await fetch(`${API_BASE}${path}`, {
@@ -72,7 +72,8 @@ export async function request(path, options = {}) {
     throw new ApiError(messageKey, response.status, validationFields)
   }
 
-  return response.status === 204 ? null : response.json()
+  if (response.status === 204) return null
+  return responseType === 'blob' ? response.blob() : response.json()
 }
 
 export function login(email, password) {

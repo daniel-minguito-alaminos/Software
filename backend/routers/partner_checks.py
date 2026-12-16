@@ -3,11 +3,12 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, PositiveInt, ValidationError, field_validator, model_validator
 from sqlmodel import Session, select
 
 from auth_session import CurrentUser
+from check_report import render_check_report
 from database import get_session
 from firmenbuch import FirmenbuchDetails
 from gisa import GisaLicence
@@ -344,6 +345,28 @@ def read_saved_manual_check(check_id: int, organization_id: int, session: Sessio
     if check is None:
         raise HTTPException(status_code=404, detail="Partner check not found.")
     return check
+
+
+@router.get(
+    "/partner-checks/{check_id}/report",
+    response_class=Response,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+def download_partner_check_report(
+    check_id: int, current_user: CurrentUser, session: SessionDep, language: Literal["en", "de"] = "en",
+) -> Response:
+    organization_id = require_org_permission(current_user, "review_checks")
+    check = read_saved_manual_check(check_id, organization_id, session)
+    initiator = session.get(User, check.initiated_by_user_id)
+    email = initiator.email if initiator and initiator.organization_id == organization_id else None
+    return Response(
+        render_check_report(check, language, email),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="partner-check-{check.id}.pdf"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 class DeletePartnerChecksRequest(BaseModel):

@@ -26,6 +26,8 @@ export function formatDate(value) {
 // English and German translations
 const translations = {
   en: {
+    exportCheckReport: 'Export check report (PDF)',
+    exportingCheckReport: 'Preparing report…',
     timestampUnavailable: 'Not available',
     checkRecordedAt: 'Check recorded at: {date}',
     lookupCheckedAt: 'Checked at: {date}',
@@ -300,6 +302,8 @@ const translations = {
   },
 
   de: {
+    exportCheckReport: 'Prüfbericht exportieren (PDF)',
+    exportingCheckReport: 'Prüfbericht wird erstellt…',
     timestampUnavailable: 'Nicht verfügbar',
     checkRecordedAt: 'Prüfung gespeichert am: {date}',
     lookupCheckedAt: 'Geprüft am: {date}',

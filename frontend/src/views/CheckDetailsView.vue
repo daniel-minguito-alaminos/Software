@@ -3,13 +3,36 @@ import { onMounted, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import CheckResults from '../CheckResults.vue'
 import { request } from '../api/auth'
-import { t } from '../i18n'
+import { language, t } from '../i18n'
 
 const props = defineProps({ recent: Boolean })
 const route = useRoute()
 const check = ref(null)
 const loading = ref(true)
 const error = ref('')
+const exporting = ref(false)
+const exportError = ref('')
+
+async function downloadReport() {
+  if (exporting.value || !check.value) return
+  exporting.value = true
+  exportError.value = ''
+  try {
+    const locale = language.value === 'de-DE' ? 'de' : 'en'
+    const id = check.value.id
+    const file = await request(`/partner-checks/${id}/report?language=${locale}`, { responseType: 'blob' })
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `partner-check-${id}.pdf`
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (err) {
+    exportError.value = err.messageKey ?? 'genericError'
+  } finally {
+    exporting.value = false
+  }
+}
 
 function formatCombinedCheck(saved) {
   return {
@@ -69,7 +92,15 @@ onMounted(async () => {
       {{ t(error) }}
     </p>
 
-    <CheckResults v-else-if="check" :check="check" />
+    <template v-else-if="check">
+      <div v-if="!recent">
+        <button class="button outline" type="button" :disabled="exporting" @click="downloadReport">
+          {{ t(exporting ? 'exportingCheckReport' : 'exportCheckReport') }}
+        </button>
+        <p v-if="exportError" role="alert">{{ t(exportError) }}</p>
+      </div>
+      <CheckResults :check="check" />
+    </template>
   </main>
 </template>
 

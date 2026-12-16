@@ -41,3 +41,7 @@ Run `node --test tests/registry-timestamps.test.mjs` from the frontend folder.
 ### BIZ-69 manual check validation
 
 The workspace accepts an Austrian VAT/UID number, a Firmenbuch number, or both. Leaving both empty shows a form message. An invalid value shows an example next to that input and prevents the lookup. Structured API validation errors appear beside the matching input. The submitted text stays visible so users can correct it. Missing registry input is shown with the eligible results and identifies the relevant field in the manual form.
+
+### Export a saved WebApp check (FR-23)
+
+Open a saved check in **Check history** and choose **Export check report (PDF)**. The report uses the selected interface language and recorded timestamps in the Austrian time zone. It includes the submitted identifiers, original summary, individual registry results and separate BMF reference-data time. Earlier check records display unavailable values for fields they did not capture.
